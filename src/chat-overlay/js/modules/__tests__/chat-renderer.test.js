@@ -681,6 +681,28 @@ describe('ChatRenderer - AltStream support', () => {
         );
     });
 
+    it('drops AltStream stickers whose URL is not a plain HTTPS URL on an allowed host', () => {
+        const badUrls = [
+            'https://evil.example/api/media/stickers/hype.png',
+            'https://altstream.online:8443/api/media/stickers/hype.png',
+            'https://user:pass@altstream.online/api/media/stickers/hype.png',
+            'http://altstream.online/api/media/stickers/hype.png',
+            'javascript:alert(1)'
+        ];
+        badUrls.forEach((url, i) => {
+            renderer.addChatMessage({
+                platform: 'altstream',
+                id: `as-bad-${i}`,
+                username: 'Ashe',
+                message: 'hello',
+                sticker: { url, name: 'hype' }
+            });
+        });
+
+        expect(document.querySelectorAll('#chat-messages .chat-message')).toHaveLength(badUrls.length);
+        expect(document.querySelector('#chat-messages img.chat-sticker')).toBeNull();
+    });
+
     it('removes a single AltStream message by ID and clears only AltStream messages in multistream', () => {
         renderer.addChatMessage({ platform: 'twitch', id: 'tw-1', username: 'TwitchUser', message: 'hello from twitch' });
         renderer.addChatMessage({ platform: 'altstream', id: 'as-1', username: 'ASUser1', message: 'first' });

@@ -36,14 +36,31 @@ function thirdPartyFallbacks(url) {
 
 const ALTSTREAM_MEDIA_HOSTS = new Set(['altstream.online', 'media.altstream.online']);
 
-function isAllowedAltStreamUrl(rawUrl) {
-    if (typeof rawUrl !== 'string' || !rawUrl.startsWith('https://')) return false;
+/**
+ * Return a safe AltStream media URL, or null.
+ * The function builds the result from a constant host in the allowlist,
+ * so the origin of the result never comes from chat data.
+ */
+function safeAltStreamUrl(rawUrl) {
+    if (typeof rawUrl !== 'string' || !rawUrl.startsWith('https://')) return null;
+    let parsed;
     try {
-        const parsed = new URL(rawUrl);
-        return parsed.protocol === 'https:' && ALTSTREAM_MEDIA_HOSTS.has(parsed.hostname.toLowerCase());
+        parsed = new URL(rawUrl);
     } catch {
-        return false;
+        return null;
     }
+    if (parsed.protocol !== 'https:' || parsed.port || parsed.username || parsed.password) return null;
+    const hostname = parsed.hostname.toLowerCase();
+    for (const allowedHost of ALTSTREAM_MEDIA_HOSTS) {
+        if (hostname === allowedHost) {
+            return `https://${allowedHost}${parsed.pathname}${parsed.search}`;
+        }
+    }
+    return null;
+}
+
+function isAllowedAltStreamUrl(rawUrl) {
+    return safeAltStreamUrl(rawUrl) !== null;
 }
 
 const ALTSTREAM_BADGE_META = {
@@ -260,7 +277,8 @@ export class ChatRenderer {
      */
     addChatMessage(data) {
         try {
-            const hasSticker = !!(data.sticker && isAllowedAltStreamUrl(data.sticker.url));
+            const stickerUrl = data.sticker ? safeAltStreamUrl(data.sticker.url) : null;
+            const hasSticker = stickerUrl !== null;
             const messageText = typeof data.message === 'string' ? data.message : '';
             if (!data.username || (!messageText && !hasSticker)) return;
 
@@ -406,7 +424,7 @@ export class ChatRenderer {
             if (hasSticker) {
                 const stickerImg = document.createElement('img');
                 stickerImg.className = messageText.trim() ? 'chat-sticker' : 'chat-sticker chat-sticker--only';
-                stickerImg.src = data.sticker.url;
+                stickerImg.src = stickerUrl;
                 stickerImg.alt = data.sticker.name || 'Sticker';
                 stickerImg.title = data.sticker.name || 'Sticker';
                 contentContainer.appendChild(stickerImg);
