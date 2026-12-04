@@ -20,7 +20,10 @@ describe('SceneSyncManager', () => {
         mockChatConnection = {
             connectTwitch: vi.fn(),
             connectYouTube: vi.fn(),
-            connectAltStream: vi.fn()
+            connectAltStream: vi.fn(),
+            disconnectTwitch: vi.fn(),
+            disconnectYouTube: vi.fn(),
+            disconnectAltStream: vi.fn()
         };
         mockSettingsPanel = {
             updateConfigPanelFromConfig: vi.fn()
@@ -274,6 +277,16 @@ describe('SceneSyncManager', () => {
         expect(mockChatConnection.connectTwitch).toHaveBeenCalledWith('parfaitfair');
         expect(mockChatConnection.connectYouTube).toHaveBeenCalledWith('@parfaitfair');
         expect(mockChatConnection.connectAltStream).toHaveBeenCalledWith('ashe');
+
+        // Clearing lastAltStreamChannel remotely should disconnect AltStream
+        syncManager.handleSnapshot({
+            exists: () => true,
+            data: () => ({
+                config: { lastTwitchChannel: 'parfaitfair', lastYouTubeTarget: '@parfaitfair', lastAltStreamChannel: '' },
+                updatedBy: 'remote-session'
+            })
+        });
+        expect(mockChatConnection.disconnectAltStream).toHaveBeenCalledTimes(1);
     });
 
     it('should not cache a data-URL bgImage after pushConfig, since the server rewrites it', async () => {

@@ -230,5 +230,18 @@ describe('ConfigManager - State Persistence', () => {
             expect(callback).toHaveBeenCalledWith('popup', true);
         });
     });
+
+    describe('saveLastAltStreamChannelOnly', () => {
+        it('seeds configVersion on fresh installs so loadSavedConfig() does not misclassify as legacy pre-v2', () => {
+            configManager.saveLastAltStreamChannelOnly('ashe', 'default');
+
+            const reloaded = new ConfigManager();
+            reloaded.loadSavedConfig('default');
+
+            expect(reloaded.config.lastAltStreamChannel).toBe('ashe');
+            expect(reloaded.config.configVersion).toBe(CONFIG_VERSION);
+            expect(reloaded.config.thirdPartyEmotes).toBe(true);
+        });
+    });
 });
 

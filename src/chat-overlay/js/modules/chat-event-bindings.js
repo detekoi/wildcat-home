@@ -1,6 +1,6 @@
 import { UIHelpers } from './ui-helpers.js';
 import { applyChromaKey } from './config-manager.js';
-import { saveStoredBotToken, clearStoredBotToken, isValidBotToken } from './altstream-chat-source.js';
+import { persistAltStreamTokenInput, clearAltStreamTokenError, clearStoredBotToken } from './altstream-chat-source.js';
 
 export function bindSettingsEvents(domRefs, managers) {
     const {
@@ -14,7 +14,7 @@ export function bindSettingsEvents(domRefs, managers) {
         chatHeightInput, chatHeightValue, maxMessagesInput, showTimestampsInput,
         themePreview, chatWrapper, showBadgesToggle, showPronounsToggle,
         enlargeSingleEmotesToggle, thirdPartyEmotesToggle, thirdPartyChannelEmotesToggle, thirdPartyFilter7tvTwitchDisallowedToggle, thirdPartyFilter7tvSexualToggle, thirdPartyFilter7tvEpilepsyToggle, thirdPartyFilter7tvEdgyToggle, configPanel, twitchChannelForm, youtubeChannelForm, altstreamChannelForm,
-        twitchDisconnectBtn, youtubeDisconnectBtn, altstreamDisconnectBtn, twitchChannelInput, youtubeChannelInput, altstreamChannelInput, altstreamTokenInput, altstreamTokenClearBtn,
+        twitchDisconnectBtn, youtubeDisconnectBtn, altstreamDisconnectBtn, twitchChannelInput, youtubeChannelInput, altstreamChannelInput, altstreamTokenInput, altstreamTokenClearBtn, altstreamTokenError, altstreamTokenDetails,
         initialConnectionPrompt, initialTwitchInput, initialYoutubeInput, initialAltStreamInput, initialConnectBtn, openSettingsFromPromptBtn,
         twitchConnectBtn, youtubeConnectBtn, altstreamConnectBtn, settingsBtn, popupSettingsBtn, saveConfigBtn, cancelConfigBtn, resetConfigBtn,
         saveThemePresetBtn
@@ -486,17 +486,8 @@ export function bindSettingsEvents(domRefs, managers) {
     // --- CONNECTION HANDLERS ---
 
     function persistPendingAltStreamToken() {
-        const raw = altstreamTokenInput?.value?.trim();
-        if (!raw) return null;
         const sceneName = UIHelpers.getUrlParameter('scene') || 'default';
-        if (!isValidBotToken(raw)) {
-            chatRenderer.addSystemMessage('AltStream bot token should start with as_bot_.', true);
-            return null;
-        }
-        saveStoredBotToken(sceneName, raw);
-        altstreamTokenInput.value = '';
-        altstreamTokenInput.placeholder = 'Saved in this browser';
-        return raw;
+        return persistAltStreamTokenInput(altstreamTokenInput, altstreamTokenError, altstreamTokenDetails, sceneName);
     }
 
     function connectToChat() {
@@ -511,8 +502,12 @@ export function bindSettingsEvents(domRefs, managers) {
         if (twitchTarget && !chatConnection.twitch.isActive()) chatConnection.connectTwitch(twitchTarget);
         if (ytTarget && !chatConnection.youtube.isActive()) chatConnection.connectYouTube(ytTarget);
         if (altstreamTarget && !chatConnection.altstream.isActive()) {
-            const token = persistPendingAltStreamToken();
-            chatConnection.connectAltStream(altstreamTarget, token ? { botToken: token } : undefined);
+            const tokenResult = persistPendingAltStreamToken();
+            if (tokenResult.status === 'invalid' || tokenResult.status === 'storage_error') return;
+            chatConnection.connectAltStream(
+                altstreamTarget,
+                tokenResult.status === 'saved' ? { botToken: tokenResult.token } : undefined
+            );
         }
     }
 
@@ -540,10 +535,10 @@ export function bindSettingsEvents(domRefs, managers) {
 
     if (openSettingsFromPromptBtn && configPanel) {
         openSettingsFromPromptBtn.addEventListener('click', () => {
-            if (initialTwitchInput && twitchChannelInput) twitchChannelInput.value = initialTwitchInput.value;
-            if (initialYoutubeInput && youtubeChannelInput) youtubeChannelInput.value = initialYoutubeInput.value;
-            if (initialAltStreamInput && altstreamChannelInput) altstreamChannelInput.value = initialAltStreamInput.value;
             settingsPanel.openSettingsPanel();
+            if (initialTwitchInput?.value && twitchChannelInput) twitchChannelInput.value = initialTwitchInput.value;
+            if (initialYoutubeInput?.value && youtubeChannelInput) youtubeChannelInput.value = initialYoutubeInput.value;
+            if (initialAltStreamInput?.value && altstreamChannelInput) altstreamChannelInput.value = initialAltStreamInput.value;
         });
     }
 
@@ -581,8 +576,12 @@ export function bindSettingsEvents(domRefs, managers) {
     }
 
     const connectAltStreamFromPanel = () => {
-        const token = persistPendingAltStreamToken();
-        chatConnection.connectAltStream(altstreamChannelInput.value, token ? { botToken: token } : undefined);
+        const tokenResult = persistPendingAltStreamToken();
+        if (tokenResult.status === 'invalid' || tokenResult.status === 'storage_error') return;
+        chatConnection.connectAltStream(
+            altstreamChannelInput.value,
+            tokenResult.status === 'saved' ? { botToken: tokenResult.token } : undefined
+        );
     };
 
     if (altstreamConnectBtn && altstreamChannelInput) {
@@ -602,6 +601,9 @@ export function bindSettingsEvents(domRefs, managers) {
     }
 
     if (altstreamTokenInput) {
+        altstreamTokenInput.addEventListener('input', () => {
+            clearAltStreamTokenError(altstreamTokenInput, altstreamTokenError);
+        });
         altstreamTokenInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault(); e.stopPropagation();
@@ -618,6 +620,7 @@ export function bindSettingsEvents(domRefs, managers) {
         altstreamTokenClearBtn.addEventListener('click', () => {
             const sceneName = UIHelpers.getUrlParameter('scene') || 'default';
             clearStoredBotToken(sceneName);
+            clearAltStreamTokenError(altstreamTokenInput, altstreamTokenError);
             if (altstreamTokenInput) {
                 altstreamTokenInput.value = '';
                 altstreamTokenInput.placeholder = 'as_bot_...';

@@ -143,9 +143,10 @@
             <details id="altstream-token-details">
                 <summary>Bot token (only for 18+ or login-gated channels)</summary>
                 <div class="altstream-token-row">
-                    <input type="password" id="altstream-token-input" placeholder="as_bot_..." autocomplete="off" spellcheck="false" aria-describedby="altstream-token-help">
+                    <input type="password" id="altstream-token-input" aria-label="AltStream bot token" placeholder="as_bot_..." autocomplete="off" spellcheck="false" aria-describedby="altstream-token-help altstream-token-error">
                     <button type="button" id="altstream-token-clear-btn">Clear</button>
                 </div>
+                <div id="altstream-token-error" class="altstream-token-error" role="alert" hidden></div>
                 <div id="altstream-token-help" class="help-text">Create a bot token in your AltStream settings. The token stays in this browser only.</div>
             </details>
         </div>

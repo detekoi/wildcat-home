@@ -4,12 +4,14 @@
 export class ChatSource {
     constructor() {
         this._connCb = null;
+        this._state = 'disconnected';
     }
     
     connect(target) { throw new Error('abstract'); }
     disconnect() { throw new Error('abstract'); }
     isConnected() { return false; }
     getCurrentTarget() { return ''; }
+    getState() { return this._state; }
     onConnectionChange(cb) { this._connCb = cb; }
 
     /**
@@ -19,6 +21,7 @@ export class ChatSource {
      * @param {number} attempt - reconnect attempt number, when state is 'reconnecting'
      */
     emitConnectionChange(connected, target, state = connected ? 'connected' : 'disconnected', attempt = 0) {
+        this._state = state;
         if (this._connCb) this._connCb(connected, target, state, attempt);
     }
 }

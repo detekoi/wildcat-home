@@ -497,5 +497,9 @@ describe('CreatorFormRenderer - Save Preset control', () => {
         domRefs.creatorAltStreamChannel.value = 'letsgoashe';
         const read = formRenderer.readFormConfig({}, domRefs, { includeChannel: true });
         expect(read.lastAltStreamChannel).toBe('letsgoashe');
+
+        domRefs.creatorAltStreamChannel.value = '';
+        const cleared = formRenderer.readFormConfig({ lastAltStreamChannel: 'letsgoashe' }, domRefs, { includeChannel: true });
+        expect(cleared.lastAltStreamChannel).toBe('');
     });
 });

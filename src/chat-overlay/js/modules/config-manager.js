@@ -278,6 +278,34 @@ export class ConfigManager {
     }
 
     /**
+     * Read-modify-write helper for persisting channel targets without leaving an
+     * unversioned partial config on fresh installs (which would misclassify as pre-v2).
+     */
+    _saveChannelFieldsOnly(fields, sceneName = 'default', label = 'saveChannel') {
+        try {
+            const configKey = `chatConfig-${sceneName}`;
+            let currentFullConfig = { configVersion: CONFIG_VERSION };
+            try {
+                const saved = localStorage.getItem(configKey);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                        currentFullConfig = parsed;
+                    }
+                }
+            } catch (parseError) {
+                console.error(`[${label}] Error parsing existing config:`, parseError);
+            }
+
+            Object.assign(currentFullConfig, fields);
+            localStorage.setItem(configKey, JSON.stringify(currentFullConfig));
+            Object.assign(this.config, fields);
+        } catch (storageError) {
+            console.error(`[${label}] Error saving channel:`, storageError);
+        }
+    }
+
+    /**
      * Save only the last channel
      */
     saveLastChannelOnly(channelToSave, sceneName = 'default') {
@@ -285,24 +313,11 @@ export class ConfigManager {
             console.warn("[saveLastChannelOnly] Attempted to save empty channel.");
             return;
         }
-        try {
-            const configKey = `chatConfig-${sceneName}`;
-            let currentFullConfig = {};
-            try {
-                const saved = localStorage.getItem(configKey);
-                if (saved) currentFullConfig = JSON.parse(saved);
-            } catch (parseError) {
-                console.error("[saveLastChannelOnly] Error parsing existing config:", parseError);
-            }
-
-            currentFullConfig.lastChannel = channelToSave;
-            currentFullConfig.lastTwitchChannel = channelToSave;
-            localStorage.setItem(configKey, JSON.stringify(currentFullConfig));
-            this.config.lastChannel = channelToSave;
-            this.config.lastTwitchChannel = channelToSave;
-        } catch (storageError) {
-            console.error("[saveLastChannelOnly] Error saving lastChannel:", storageError);
-        }
+        this._saveChannelFieldsOnly(
+            { lastChannel: channelToSave, lastTwitchChannel: channelToSave },
+            sceneName,
+            'saveLastChannelOnly'
+        );
     }
 
     /**
@@ -313,22 +328,11 @@ export class ConfigManager {
             console.warn("[saveLastYouTubeTargetOnly] Attempted to save empty target.");
             return;
         }
-        try {
-            const configKey = `chatConfig-${sceneName}`;
-            let currentFullConfig = {};
-            try {
-                const saved = localStorage.getItem(configKey);
-                if (saved) currentFullConfig = JSON.parse(saved);
-            } catch (parseError) {
-                console.error("[saveLastYouTubeTargetOnly] Error parsing existing config:", parseError);
-            }
-
-            currentFullConfig.lastYouTubeTarget = targetToSave;
-            localStorage.setItem(configKey, JSON.stringify(currentFullConfig));
-            this.config.lastYouTubeTarget = targetToSave;
-        } catch (storageError) {
-            console.error("[saveLastYouTubeTargetOnly] Error saving lastYouTubeTarget:", storageError);
-        }
+        this._saveChannelFieldsOnly(
+            { lastYouTubeTarget: targetToSave },
+            sceneName,
+            'saveLastYouTubeTargetOnly'
+        );
     }
 
     /**
@@ -339,22 +343,11 @@ export class ConfigManager {
             console.warn("[saveLastAltStreamChannelOnly] Attempted to save empty channel.");
             return;
         }
-        try {
-            const configKey = `chatConfig-${sceneName}`;
-            let currentFullConfig = {};
-            try {
-                const saved = localStorage.getItem(configKey);
-                if (saved) currentFullConfig = JSON.parse(saved);
-            } catch (parseError) {
-                console.error("[saveLastAltStreamChannelOnly] Error parsing existing config:", parseError);
-            }
-
-            currentFullConfig.lastAltStreamChannel = channelToSave;
-            localStorage.setItem(configKey, JSON.stringify(currentFullConfig));
-            this.config.lastAltStreamChannel = channelToSave;
-        } catch (storageError) {
-            console.error("[saveLastAltStreamChannelOnly] Error saving lastAltStreamChannel:", storageError);
-        }
+        this._saveChannelFieldsOnly(
+            { lastAltStreamChannel: channelToSave },
+            sceneName,
+            'saveLastAltStreamChannelOnly'
+        );
     }
 
     /**

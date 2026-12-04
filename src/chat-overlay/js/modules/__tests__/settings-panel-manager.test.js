@@ -52,6 +52,10 @@ describe('SettingsPanelManager - auto-provisioned sync token ends with a live su
             isTwitchConnected: vi.fn(() => false),
             isYouTubeConnected: vi.fn(() => false),
             isAltStreamConnected: vi.fn(() => false),
+            isTwitchActive: vi.fn(() => false),
+            isYouTubeActive: vi.fn(() => false),
+            isAltStreamActive: vi.fn(() => false),
+            getPlatformState: vi.fn(() => 'disconnected'),
             currentBroadcasterId: null
         };
         mockBadgeManager = { config: {}, fetchGlobalBadges: vi.fn((cb) => cb && cb()), fetchChannelBadges: vi.fn() };
@@ -175,8 +179,8 @@ describe('SettingsPanelManager - readPanelConfig reads live DOM state', () => {
                 currentBroadcasterId: null
             },
             badgeManager: { config: {}, fetchGlobalBadges: vi.fn(), fetchChannelBadges: vi.fn() },
-            fontManager: { getCurrentFontValue: vi.fn(() => "'Inter', sans-serif") },
-            themeManager: { lastAppliedThemeValue: 'default' },
+            fontManager: { getCurrentFontValue: vi.fn(() => "'Inter', sans-serif"), syncToConfig: vi.fn(), updateFontDisplay: vi.fn() },
+            themeManager: { lastAppliedThemeValue: 'default', highlightActiveColorButtons: vi.fn(), updateThemePreview: vi.fn() },
             domRefs: { textColorHex, altstreamTokenInput: document.getElementById('altstream-token-input') }
         });
     });
@@ -214,5 +218,65 @@ describe('SettingsPanelManager - readPanelConfig reads live DOM state', () => {
 
         const config = settingsPanel.readPanelConfig();
         expect(JSON.stringify(config)).not.toContain('as_bot_');
+    });
+
+    it('returns empty string for lastAltStreamChannel when input is cleared while disconnected', () => {
+        document.body.innerHTML += '<input type="text" id="altstream-channel-input" value="">';
+        settingsPanel._dom.altstreamChannelInput = document.getElementById('altstream-channel-input');
+        configManager.config.lastAltStreamChannel = 'old_altstream_channel';
+
+        const config = settingsPanel.readPanelConfig();
+        expect(config.lastAltStreamChannel).toBe('');
+    });
+
+    it('keeps #altstream-disconnect-btn visible and form hidden during connecting/reconnecting in updateConfigPanelFromConfig()', () => {
+        document.body.innerHTML += `
+            <div id="config-panel"></div>
+            <div id="altstream-channel-form"></div>
+            <input type="text" id="altstream-channel-input">
+            <button id="altstream-disconnect-btn"></button>
+        `;
+        settingsPanel._dom.configPanel = document.getElementById('config-panel');
+        settingsPanel._dom.altstreamChannelForm = document.getElementById('altstream-channel-form');
+        settingsPanel._dom.altstreamChannelInput = document.getElementById('altstream-channel-input');
+        settingsPanel._dom.altstreamDisconnectBtn = document.getElementById('altstream-disconnect-btn');
+        settingsPanel._chatConnection.isAltStreamConnected = vi.fn(() => false);
+        settingsPanel._chatConnection.isAltStreamActive = vi.fn(() => true);
+        settingsPanel._chatConnection.getPlatformState = vi.fn(() => 'reconnecting');
+        settingsPanel._chatConnection.getAltStreamChannel = vi.fn(() => 'kyllier');
+
+        settingsPanel.updateConfigPanelFromConfig();
+
+        expect(settingsPanel._dom.altstreamChannelForm.style.display).toBe('none');
+        expect(settingsPanel._dom.altstreamDisconnectBtn.style.display).toBe('block');
+        expect(settingsPanel._dom.altstreamDisconnectBtn.textContent).toBe('Stop reconnecting to kyllier');
+    });
+
+    it('blocks saveConfiguration(), keeps panel open, and shows inline error when bot token is invalid', () => {
+        document.body.innerHTML += `
+            <div id="config-panel" class="visible" style="display: block;"></div>
+            <details id="altstream-token-details">
+                <div id="altstream-token-error" hidden></div>
+            </details>
+        `;
+        const configPanel = document.getElementById('config-panel');
+        const tokenInput = document.getElementById('altstream-token-input');
+        const tokenError = document.getElementById('altstream-token-error');
+        const tokenDetails = document.getElementById('altstream-token-details');
+        tokenInput.value = 'invalid_token_value';
+
+        settingsPanel._dom.configPanel = configPanel;
+        settingsPanel._dom.altstreamTokenInput = tokenInput;
+        settingsPanel._dom.altstreamTokenError = tokenError;
+        settingsPanel._dom.altstreamTokenDetails = tokenDetails;
+
+        settingsPanel.saveConfiguration();
+
+        expect(configPanel.style.display).toBe('block');
+        expect(tokenError.hidden).toBe(false);
+        expect(tokenError.textContent).toContain('as_bot_');
+        expect(tokenInput.getAttribute('aria-invalid')).toBe('true');
+        expect(tokenInput.value).toBe('invalid_token_value');
+        expect(tokenDetails.open).toBe(true);
     });
 });

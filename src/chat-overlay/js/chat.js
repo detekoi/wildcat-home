@@ -74,6 +74,8 @@ import { bindSettingsEvents } from "./modules/chat-event-bindings.js";
         const altstreamChannelInput = document.getElementById('altstream-channel-input');
         const altstreamTokenInput = document.getElementById('altstream-token-input');
         const altstreamTokenClearBtn = document.getElementById('altstream-token-clear-btn');
+        const altstreamTokenError = document.getElementById('altstream-token-error');
+        const altstreamTokenDetails = document.getElementById('altstream-token-details');
         const settingsBtn = document.getElementById('settings-btn');
         const configPanel = document.getElementById('config-panel');
         const saveConfigBtn = document.getElementById('save-config');
@@ -141,7 +143,7 @@ import { bindSettingsEvents } from "./modules/chat-event-bindings.js";
             chatHeightInput, chatHeightValue, maxMessagesInput, showTimestampsInput,
             themePreview, chatWrapper, showBadgesToggle, showPronounsToggle,
             enlargeSingleEmotesToggle, thirdPartyEmotesToggle, thirdPartyChannelEmotesToggle, thirdPartyFilter7tvTwitchDisallowedToggle, thirdPartyFilter7tvSexualToggle, thirdPartyFilter7tvEpilepsyToggle, thirdPartyFilter7tvEdgyToggle, configPanel, twitchChannelForm, youtubeChannelForm, altstreamChannelForm,
-            twitchDisconnectBtn, youtubeDisconnectBtn, altstreamDisconnectBtn, twitchChannelInput, youtubeChannelInput, altstreamChannelInput, altstreamTokenInput, altstreamTokenClearBtn,
+            twitchDisconnectBtn, youtubeDisconnectBtn, altstreamDisconnectBtn, twitchChannelInput, youtubeChannelInput, altstreamChannelInput, altstreamTokenInput, altstreamTokenClearBtn, altstreamTokenError, altstreamTokenDetails,
             initialConnectionPrompt, initialTwitchInput, initialYoutubeInput, initialAltStreamInput, initialConnectBtn, openSettingsFromPromptBtn,
             twitchConnectBtn, youtubeConnectBtn, altstreamConnectBtn, settingsBtn, popupSettingsBtn, saveConfigBtn, cancelConfigBtn, resetConfigBtn,
             saveThemePresetBtn

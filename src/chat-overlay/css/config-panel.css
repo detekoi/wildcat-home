@@ -753,6 +753,16 @@ button:hover {
     margin-top: 4px;
 }
 
+.altstream-token-error {
+    color: #f87171;
+    font-size: 0.85em;
+    margin-top: 4px;
+}
+
+#altstream-token-input[aria-invalid="true"] {
+    border-color: #f87171;
+}
+
 /* Tooltip Styling for Theme Description */
 .info-tooltip {
     display: none;

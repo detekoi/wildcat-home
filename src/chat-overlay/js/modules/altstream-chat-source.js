@@ -12,6 +12,7 @@ const RECONNECT_MIN_MS = 2000;
 const RECONNECT_MAX_MS = 30000;
 const EMOTES_TTL_MS = 15 * 60 * 1000;
 const MAX_AUTHOR_EMOTE_CHANNELS = 50;
+const MAX_CONCURRENT_AUTHOR_FETCHES = 4;
 const MAX_SEEN_IDS = 2000;
 const TRIM_SEEN_IDS = 500;
 const INLINE_EMOTE_RE = /:([A-Za-z0-9_-]{2,64}):/g;
@@ -114,21 +115,79 @@ export function getStoredBotToken(sceneName = 'default') {
 }
 
 /**
+ * Persist a local-only AltStream bot token in localStorage and report status.
+ * @param {string} [sceneName='default']
+ * @param {string} [rawToken='']
+ * @returns {{ status: 'empty' | 'saved' | 'invalid' | 'storage_error', token: string }}
+ */
+export function saveBotTokenResult(sceneName = 'default', rawToken = '') {
+    const trimmed = typeof rawToken === 'string' ? rawToken.trim() : '';
+    if (!trimmed) return { status: 'empty', token: '' };
+    if (!isValidBotToken(trimmed)) return { status: 'invalid', token: '' };
+    try {
+        localStorage.setItem(tokenStorageKey(sceneName), trimmed);
+        return { status: 'saved', token: trimmed };
+    } catch {
+        return { status: 'storage_error', token: '' };
+    }
+}
+
+/**
  * Persist a local-only AltStream bot token in localStorage.
- * Returns true if saved, false if empty or invalid.
+ * Returns true if saved, false if empty, invalid, or storage failed.
  * @param {string} sceneName
  * @param {string} token
  * @returns {boolean}
  */
 export function saveStoredBotToken(sceneName = 'default', token = '') {
-    const trimmed = typeof token === 'string' ? token.trim() : '';
-    if (!isValidBotToken(trimmed)) return false;
-    try {
-        localStorage.setItem(tokenStorageKey(sceneName), trimmed);
-        return true;
-    } catch {
-        return false;
+    return saveBotTokenResult(sceneName, token).status === 'saved';
+}
+
+/**
+ * Clear any inline validation error on the AltStream bot token input.
+ * @param {HTMLInputElement|null} tokenInput
+ * @param {HTMLElement|null} errorEl
+ */
+export function clearAltStreamTokenError(tokenInput, errorEl) {
+    if (errorEl) {
+        errorEl.textContent = '';
+        errorEl.hidden = true;
     }
+    tokenInput?.removeAttribute('aria-invalid');
+}
+
+/**
+ * Validate and persist a pending AltStream bot token from its input element,
+ * updating inline validation feedback on failure.
+ * @param {HTMLInputElement|null} tokenInput
+ * @param {HTMLElement|null} errorEl
+ * @param {HTMLDetailsElement|null} detailsEl
+ * @param {string} [sceneName='default']
+ * @returns {{ status: 'empty' | 'saved' | 'invalid' | 'storage_error', token: string }}
+ */
+export function persistAltStreamTokenInput(tokenInput, errorEl, detailsEl, sceneName = 'default') {
+    const raw = tokenInput?.value || '';
+    const result = saveBotTokenResult(sceneName, raw);
+    if (result.status === 'saved') {
+        clearAltStreamTokenError(tokenInput, errorEl);
+        if (tokenInput) {
+            tokenInput.value = '';
+            tokenInput.placeholder = 'Saved in this browser';
+        }
+    } else if (result.status === 'empty') {
+        clearAltStreamTokenError(tokenInput, errorEl);
+    } else {
+        const message = result.status === 'invalid'
+            ? 'Bot token must start with as_bot_ and contain 16 to 128 letters or numbers.'
+            : 'Could not save the token in this browser.';
+        if (errorEl) {
+            errorEl.textContent = message;
+            errorEl.hidden = false;
+        }
+        tokenInput?.setAttribute('aria-invalid', 'true');
+        if (detailsEl) detailsEl.open = true;
+    }
+    return result;
 }
 
 /**
@@ -260,10 +319,13 @@ export class AltStreamChatSource extends ChatSource {
         // Emote caches (lowercase emote name -> { name, url })
         this.channelEmotes = new Map();
         this.channelEmotesFetchedFor = '';
+        this.channelEmotesFetchedAt = 0;
+        this._channelEmotesPromise = null;
+        this._channelEmotesPromiseFor = '';
         this.globalEmotes = new Map();
         this.globalEmotesFetchedAt = 0;
         this._globalEmotesPromise = null;
-        this.authorEmoteCache = new Map(); // channel -> Map<lowerName, { name, url }>
+        this.authorEmoteCache = new Map(); // channel -> Map<lowerName, { name, url }> (LRU-ordered)
         this.pendingAuthorFetches = new Set();
     }
 
@@ -279,7 +341,9 @@ export class AltStreamChatSource extends ChatSource {
         const cleanChannel = parseAltStreamChannel(target);
         if (!cleanChannel) {
             this.chatRenderer?.addSystemMessage('Please enter a valid AltStream username or channel URL.', true);
-            this.emitConnectionChange(false, '', 'error');
+            if (!this.isActive()) {
+                this.emitConnectionChange(false, '', 'error');
+            }
             return;
         }
 
@@ -300,6 +364,11 @@ export class AltStreamChatSource extends ChatSource {
             this.seenIds.clear();
             this.channelEmotes.clear();
             this.channelEmotesFetchedFor = '';
+            this.channelEmotesFetchedAt = 0;
+            this._channelEmotesPromise = null;
+            this._channelEmotesPromiseFor = '';
+            this.authorEmoteCache.clear();
+            this.pendingAuthorFetches.clear();
         }
 
         const seq = ++this._connectionSeq;
@@ -341,20 +410,24 @@ export class AltStreamChatSource extends ChatSource {
             headers['Last-Event-ID'] = this.lastEventID;
         }
 
+        const isStale = () => seq !== this._connectionSeq || this.isExplicitDisconnect;
         let connectTimedOut = false;
         let stalledOut = false;
         this.connectTimeout = setTimeout(() => {
+            if (isStale()) return;
             connectTimedOut = true;
             controller.abort();
         }, CONNECT_TIMEOUT_MS);
 
         const resetStallTimer = () => {
+            if (isStale()) return;
             if (this.connectTimeout) {
                 clearTimeout(this.connectTimeout);
                 this.connectTimeout = null;
             }
             if (this.stallTimeout) clearTimeout(this.stallTimeout);
             this.stallTimeout = setTimeout(() => {
+                if (isStale()) return;
                 stalledOut = true;
                 controller.abort();
             }, STALL_TIMEOUT_MS);
@@ -443,6 +516,7 @@ export class AltStreamChatSource extends ChatSource {
     async _readSSEStream(body, seq, onLine) {
         const reader = body.getReader();
         const decoder = new TextDecoder('utf-8');
+        const isStale = () => seq !== this._connectionSeq || this.isExplicitDisconnect;
         let buffer = '';
         let eventName = '';
         let eventId = '';
@@ -451,7 +525,11 @@ export class AltStreamChatSource extends ChatSource {
         let firstLine = true;
 
         const dispatchBlock = () => {
+            if (isStale()) return;
             if (dataLines.length === 0) {
+                if (hasEventId) {
+                    this.lastEventID = eventId;
+                }
                 eventName = '';
                 eventId = '';
                 hasEventId = false;
@@ -472,6 +550,7 @@ export class AltStreamChatSource extends ChatSource {
         };
 
         const processLine = (rawLine) => {
+            if (isStale()) return;
             onLine();
             let line = rawLine;
             if (firstLine) {
@@ -511,7 +590,6 @@ export class AltStreamChatSource extends ChatSource {
                     if (!value.includes('\0')) {
                         eventId = value;
                         hasEventId = true;
-                        this.lastEventID = value;
                     }
                     break;
                 default:
@@ -520,8 +598,9 @@ export class AltStreamChatSource extends ChatSource {
         };
 
         const drainLines = (final = false) => {
+            if (isStale()) return;
             let start = 0;
-            for (let i = 0; i < buffer.length; i++) {
+            for (let i = 0; i < buffer.length && !isStale(); i++) {
                 const ch = buffer[i];
                 if (ch === '\n') {
                     processLine(buffer.slice(start, i));
@@ -544,17 +623,14 @@ export class AltStreamChatSource extends ChatSource {
         };
 
         try {
-            while (seq === this._connectionSeq && !this.isExplicitDisconnect) {
+            while (!isStale()) {
                 const { value, done } = await reader.read();
+                if (isStale()) break;
                 if (done) {
                     buffer += decoder.decode();
                     drainLines(true);
-                    if (buffer.length > 0) {
-                        processLine(buffer);
-                        buffer = '';
-                    }
-                    // Spec: incomplete event at EOF without trailing blank line is discarded,
-                    // unless a blank line already dispatched it.
+                    // Spec: incomplete event at EOF without a terminating blank line
+                    // is discarded; do not flush an unterminated trailing fragment.
                     break;
                 }
                 buffer += decoder.decode(value, { stream: true });
@@ -571,7 +647,12 @@ export class AltStreamChatSource extends ChatSource {
 
     _handleSSEBlock(ev) {
         const objects = splitSSEDataObjects(ev.data);
-        if (objects.length === 0) return;
+        if (objects.length === 0) {
+            if (ev.hasId) {
+                this.lastEventID = ev.id;
+            }
+            return;
+        }
 
         for (const obj of objects) {
             const type = typeof obj.type === 'string' && obj.type.trim()
@@ -580,10 +661,10 @@ export class AltStreamChatSource extends ChatSource {
 
             const jsonId = obj.id !== undefined && obj.id !== null ? String(obj.id) : '';
             let id = jsonId;
-            if (ev.hasId && ev.id && objects.length === 1) {
+            if (ev.id && objects.length === 1) {
                 id = id || ev.id;
             }
-            if (ev.hasId && ev.id) {
+            if (ev.hasId) {
                 this.lastEventID = ev.id;
             } else if (jsonId) {
                 this.lastEventID = jsonId;
@@ -803,7 +884,13 @@ export class AltStreamChatSource extends ChatSource {
         let hasMatch = false;
         let hasUnresolved = false;
 
-        const authorMap = authorChannel ? this.authorEmoteCache.get(authorChannel) : null;
+        let authorMap = null;
+        if (authorChannel && this.authorEmoteCache.has(authorChannel)) {
+            authorMap = this.authorEmoteCache.get(authorChannel);
+            // Refresh LRU order on hit
+            this.authorEmoteCache.delete(authorChannel);
+            this.authorEmoteCache.set(authorChannel, authorMap);
+        }
         INLINE_EMOTE_RE.lastIndex = 0;
         let match;
         while ((match = INLINE_EMOTE_RE.exec(text)) !== null) {
@@ -832,21 +919,38 @@ export class AltStreamChatSource extends ChatSource {
 
     async _fetchChannelEmotes(channel) {
         if (!channel) return;
-        try {
-            const resp = await fetch(`${ALTSTREAM_ORIGIN}/api/v1/channels/${encodeURIComponent(channel)}/emotes`);
-            if (!resp.ok) return;
-            const json = await resp.json();
-            const list = Array.isArray(json?.data?.emotes)
-                ? json.data.emotes
-                : (Array.isArray(json?.emotes) ? json.emotes : []);
-            const map = this._indexEmoteList(list);
-            if (this.channel === channel) {
-                this.channelEmotes = map;
-                this.channelEmotesFetchedFor = channel;
-            }
-        } catch (err) {
-            console.warn('[AltStream] Failed to fetch channel emotes:', err?.message || err);
+        if (this.channelEmotesFetchedFor === channel && (Date.now() - this.channelEmotesFetchedAt) < EMOTES_TTL_MS) {
+            return;
         }
+        if (this._channelEmotesPromise && this._channelEmotesPromiseFor === channel) {
+            return this._channelEmotesPromise;
+        }
+
+        const seq = this._connectionSeq;
+        this._channelEmotesPromiseFor = channel;
+        this._channelEmotesPromise = (async () => {
+            try {
+                const resp = await fetch(`${ALTSTREAM_ORIGIN}/api/v1/channels/${encodeURIComponent(channel)}/emotes`);
+                if (!resp.ok) return;
+                const json = await resp.json();
+                if (seq !== this._connectionSeq || this.channel !== channel) return;
+                const list = Array.isArray(json?.data?.emotes)
+                    ? json.data.emotes
+                    : (Array.isArray(json?.emotes) ? json.emotes : []);
+                this.channelEmotes = this._indexEmoteList(list);
+                this.channelEmotesFetchedFor = channel;
+                this.channelEmotesFetchedAt = Date.now();
+            } catch (err) {
+                console.warn('[AltStream] Failed to fetch channel emotes:', err?.message || err);
+            } finally {
+                if (this._channelEmotesPromiseFor === channel) {
+                    this._channelEmotesPromise = null;
+                    this._channelEmotesPromiseFor = '';
+                }
+            }
+        })();
+
+        return this._channelEmotesPromise;
     }
 
     async _fetchGlobalEmotes() {
@@ -874,23 +978,40 @@ export class AltStreamChatSource extends ChatSource {
         return this._globalEmotesPromise;
     }
 
+    _setAuthorEmoteCache(authorChannel, map) {
+        if (this.authorEmoteCache.has(authorChannel)) {
+            this.authorEmoteCache.delete(authorChannel);
+        }
+        this.authorEmoteCache.set(authorChannel, map);
+        while (this.authorEmoteCache.size > MAX_AUTHOR_EMOTE_CHANNELS) {
+            const oldestKey = this.authorEmoteCache.keys().next().value;
+            this.authorEmoteCache.delete(oldestKey);
+        }
+    }
+
     async _fetchAuthorEmotes(authorChannel) {
         if (!authorChannel || authorChannel === this.channel) return;
         if (this.authorEmoteCache.has(authorChannel) || this.pendingAuthorFetches.has(authorChannel)) return;
-        if (this.authorEmoteCache.size >= MAX_AUTHOR_EMOTE_CHANNELS) return;
+        if (this.pendingAuthorFetches.size >= MAX_CONCURRENT_AUTHOR_FETCHES) return;
 
+        const seq = this._connectionSeq;
         this.pendingAuthorFetches.add(authorChannel);
         try {
             const resp = await fetch(`${ALTSTREAM_ORIGIN}/api/v1/channels/${encodeURIComponent(authorChannel)}/emotes`);
+            if (seq !== this._connectionSeq || this.isExplicitDisconnect) return;
             if (!resp.ok) {
-                this.authorEmoteCache.set(authorChannel, new Map());
+                // Only negative-cache permanent 404s; allow retry on transient 429/5xx
+                if (resp.status === 404) {
+                    this._setAuthorEmoteCache(authorChannel, new Map());
+                }
                 return;
             }
             const json = await resp.json();
+            if (seq !== this._connectionSeq || this.isExplicitDisconnect) return;
             const list = Array.isArray(json?.data?.emotes)
                 ? json.data.emotes
                 : (Array.isArray(json?.emotes) ? json.emotes : []);
-            this.authorEmoteCache.set(authorChannel, this._indexEmoteList(list));
+            this._setAuthorEmoteCache(authorChannel, this._indexEmoteList(list));
         } catch {
             // Do not permanently cache transient failures; allow later retry
         } finally {
@@ -973,6 +1094,13 @@ export class AltStreamChatSource extends ChatSource {
         this.reconnectFailures = 0;
         this.channel = '';
         this.lastEventID = '';
+        this.channelEmotes.clear();
+        this.channelEmotesFetchedFor = '';
+        this.channelEmotesFetchedAt = 0;
+        this._channelEmotesPromise = null;
+        this._channelEmotesPromiseFor = '';
+        this.authorEmoteCache.clear();
+        this.pendingAuthorFetches.clear();
         this.emitConnectionChange(false, '', 'disconnected');
     }
 

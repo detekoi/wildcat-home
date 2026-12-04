@@ -313,14 +313,20 @@ export class SceneSyncManager {
             if (newTwitch && newTwitch !== oldTwitch) {
                 console.log(`[SceneSyncManager] Channel change detected (Twitch: ${newTwitch}). Reconnecting...`);
                 this._chatConnection.connectTwitch(newTwitch);
+            } else if (!newTwitch && oldTwitch) {
+                this._chatConnection.disconnectTwitch?.();
             }
             if (newYouTube && newYouTube !== oldYouTube) {
                 console.log(`[SceneSyncManager] Channel change detected (YouTube: ${newYouTube}). Reconnecting...`);
                 this._chatConnection.connectYouTube(newYouTube);
+            } else if (!newYouTube && oldYouTube) {
+                this._chatConnection.disconnectYouTube?.();
             }
             if (newAltStream && newAltStream !== oldAltStream) {
                 console.log(`[SceneSyncManager] Channel change detected (AltStream: ${newAltStream}). Reconnecting...`);
                 this._chatConnection.connectAltStream?.(newAltStream);
+            } else if (!newAltStream && oldAltStream) {
+                this._chatConnection.disconnectAltStream?.();
             }
         }
 

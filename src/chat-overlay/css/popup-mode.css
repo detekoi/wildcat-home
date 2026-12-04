@@ -176,3 +176,7 @@ body.chat-page:hover #popup-settings-btn {
     min-width: 0;
     word-wrap: break-word;
 }
+
+.popup-message.highlighted-message {
+    border-left: 3px solid #f97316;
+}

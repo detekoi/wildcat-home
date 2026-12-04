@@ -27,6 +27,10 @@ export class ChatConnection {
     isTwitchConnected() { return this.twitch.isConnected(); }
     isYouTubeConnected() { return this.youtube.isConnected(); }
     isAltStreamConnected() { return this.altstream.isConnected(); }
+    isTwitchActive() { return this.twitch.isActive(); }
+    isYouTubeActive() { return this.youtube.isActive(); }
+    isAltStreamActive() { return this.altstream.isActive(); }
+    getPlatformState(platform) { return this[platform]?.getState?.() || 'disconnected'; }
     getTwitchChannel() { return this.twitch.getCurrentTarget(); }
     getYouTubeTarget() { return this.youtube.getCurrentTarget(); }
     getAltStreamChannel() { return this.altstream.getCurrentTarget(); }

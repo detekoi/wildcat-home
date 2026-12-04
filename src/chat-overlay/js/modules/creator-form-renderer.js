@@ -815,12 +815,9 @@ export class CreatorFormRenderer {
         applyChromaKey(config, config.chromaKey);
 
         if (includeChannel) {
-            const twitch = domRefs.creatorTwitchChannel?.value?.trim();
-            const youtube = domRefs.creatorYoutubeTarget?.value?.trim();
-            const altstream = domRefs.creatorAltStreamChannel?.value?.trim();
-            if (twitch) config.lastTwitchChannel = twitch;
-            if (youtube) config.lastYouTubeTarget = youtube;
-            if (altstream) config.lastAltStreamChannel = altstream;
+            if (domRefs.creatorTwitchChannel) config.lastTwitchChannel = domRefs.creatorTwitchChannel.value.trim();
+            if (domRefs.creatorYoutubeTarget) config.lastYouTubeTarget = domRefs.creatorYoutubeTarget.value.trim();
+            if (domRefs.creatorAltStreamChannel) config.lastAltStreamChannel = domRefs.creatorAltStreamChannel.value.trim();
         }
 
         return config;

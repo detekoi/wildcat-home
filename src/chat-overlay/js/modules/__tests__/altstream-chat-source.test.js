@@ -5,6 +5,7 @@ import {
     resolveAltStreamMediaUrl,
     getStoredBotToken,
     saveStoredBotToken,
+    saveBotTokenResult,
     clearStoredBotToken,
     splitSSEDataObjects,
     normalizeAltStreamBadges,
@@ -84,6 +85,15 @@ describe('AltStream helpers - URL parsing, media allowlist, token isolation', ()
 
         clearStoredBotToken('gaming');
         expect(getStoredBotToken('gaming')).toBe('');
+
+        expect(saveBotTokenResult('gaming', '')).toEqual({ status: 'empty', token: '' });
+        expect(saveBotTokenResult('gaming', 'bad')).toEqual({ status: 'invalid', token: '' });
+
+        const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+            throw new Error('QuotaExceededError');
+        });
+        expect(saveBotTokenResult('gaming', valid)).toEqual({ status: 'storage_error', token: '' });
+        setItemSpy.mockRestore();
     });
 
     it('parses Retry-After integer seconds and splits SSE data objects/arrays', () => {
@@ -348,5 +358,216 @@ describe('AltStreamChatSource - SSE ingestion, emotes, events, and auth', () => 
         const streamCalls = global.fetch.mock.calls.filter(([u]) => u.includes('/api/v2/chat/stream'));
         expect(streamCalls.length).toBeGreaterThanOrEqual(2);
         expect(streamCalls[1][1].headers['Last-Event-ID']).toBe('r1');
+    });
+
+    it('commits lastEventID only when a block completes, discards trailing EOF fragments, and honors empty id: reset', async () => {
+        // Test 1: mid-block EOF after id: does not advance lastEventID
+        global.fetch = vi.fn(async (url) => {
+            if (url.includes('/api/v2/chat/stream')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    body: makeStreamBody([
+                        'id: ok-1\ndata: {"id":"m1","type":"message","author":{"displayName":"A"},"message":{"text":"hi"}}\n\n'
+                        + 'id: partial-2\ndata: {"id":"m2"'
+                    ])
+                };
+            }
+            return { ok: false, status: 404 };
+        });
+
+        await source.connect('kyllier');
+        expect(source.lastEventID).toBe('ok-1');
+        source.disconnect();
+
+        // Test 2: trailing unterminated id: fragment at EOF is discarded
+        global.fetch = vi.fn(async (url) => {
+            if (url.includes('/api/v2/chat/stream')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    body: makeStreamBody([
+                        'id: ok-2\ndata: {"id":"m2","type":"message","author":{"displayName":"A"},"message":{"text":"hi"}}\n\n'
+                        + 'id: dangling-3'
+                    ])
+                };
+            }
+            return { ok: false, status: 404 };
+        });
+
+        await source.connect('kyllier');
+        expect(source.lastEventID).toBe('ok-2');
+        source.disconnect();
+
+        // Test 3: explicit empty `id:` line resets lastEventID to '' even when JSON has obj.id
+        global.fetch = vi.fn(async (url) => {
+            if (url.includes('/api/v2/chat/stream')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    body: makeStreamBody([
+                        'id: ok-3\ndata: {"id":"m3","type":"message","author":{"displayName":"A"},"message":{"text":"hi"}}\n\n'
+                        + 'id:\ndata: {"id":"m4","type":"message","author":{"displayName":"A"},"message":{"text":"reset"}}\n\n'
+                    ])
+                };
+            }
+            return { ok: false, status: 404 };
+        });
+
+        await source.connect('kyllier');
+        expect(source.lastEventID).toBe('');
+    });
+
+    it('caps concurrent author emote fetches, uses LRU eviction past 50 authors, caches only 404s, and clears on disconnect', async () => {
+        let inFlight = 0;
+        let maxInFlight = 0;
+        const resolvers = [];
+
+        global.fetch = vi.fn((url) => {
+            if (url.includes('/api/v1/channels/author_')) {
+                inFlight++;
+                maxInFlight = Math.max(maxInFlight, inFlight);
+                return new Promise((resolve) => {
+                    resolvers.push(() => {
+                        inFlight--;
+                        resolve({ ok: true, json: async () => ({ data: { emotes: [] } }) });
+                    });
+                });
+            }
+            return Promise.resolve({ ok: false, status: 404 });
+        });
+
+        source.channel = 'kyllier';
+        for (let i = 0; i < 10; i++) {
+            source._fetchAuthorEmotes(`author_${i}`);
+        }
+        expect(maxInFlight).toBe(4);
+        while (resolvers.length > 0) {
+            resolvers.shift()();
+        }
+        await vi.advanceTimersByTimeAsync(1);
+
+        // 429/500 are NOT cached; 404 IS cached
+        global.fetch = vi.fn(async (url) => {
+            if (url.includes('rate_limited')) return { ok: false, status: 429 };
+            if (url.includes('not_found')) return { ok: false, status: 404 };
+            return { ok: true, json: async () => ({ data: { emotes: [] } }) };
+        });
+        await source._fetchAuthorEmotes('rate_limited');
+        expect(source.authorEmoteCache.has('rate_limited')).toBe(false);
+        await source._fetchAuthorEmotes('not_found');
+        expect(source.authorEmoteCache.has('not_found')).toBe(true);
+
+        // LRU eviction keeps at most 50 entries and keeps recently accessed entries
+        source.authorEmoteCache.clear();
+        for (let i = 0; i < 50; i++) {
+            source._setAuthorEmoteCache(`u_${i}`, new Map());
+        }
+        // Touch u_0 via _extractInlineEmotes so u_1 becomes oldest
+        source._extractInlineEmotes('hello :missing:', 'u_0');
+        source._setAuthorEmoteCache('u_50', new Map());
+        expect(source.authorEmoteCache.size).toBe(50);
+        expect(source.authorEmoteCache.has('u_0')).toBe(true);
+        expect(source.authorEmoteCache.has('u_1')).toBe(false);
+
+        source.disconnect();
+        expect(source.authorEmoteCache.size).toBe(0);
+    });
+
+    it('keeps active stream alive and does not emit error when connect() is called with an invalid target while active', async () => {
+        const onChange = vi.fn();
+        source.onConnectionChange(onChange);
+
+        let rejectRead;
+        global.fetch = vi.fn(async (url) => {
+            if (url.includes('/api/v2/chat/stream')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    body: {
+                        getReader() {
+                            return {
+                                read: () => new Promise((_, reject) => { rejectRead = reject; }),
+                                releaseLock: () => {}
+                            };
+                        }
+                    }
+                };
+            }
+            return { ok: false, status: 404 };
+        });
+
+        const connectPromise = source.connect('kyllier');
+        await vi.advanceTimersByTimeAsync(1);
+        expect(source.isConnected()).toBe(true);
+
+        await source.connect('https://altstream.online.attacker.com/evil');
+        expect(source.isConnected()).toBe(true);
+        expect(source.getCurrentTarget()).toBe('kyllier');
+        expect(onChange).not.toHaveBeenCalledWith(false, '', 'error', 0);
+
+        source.disconnect();
+        rejectRead?.(new DOMException('Aborted', 'AbortError'));
+        await connectPromise;
+    });
+
+    it('ignores a buffered reader.read() chunk that resolves after disconnect()', async () => {
+        let resolveRead;
+        const encoder = new TextEncoder();
+
+        global.fetch = vi.fn(async (url) => {
+            if (url.includes('/api/v2/chat/stream')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    body: {
+                        getReader() {
+                            return {
+                                read: () => new Promise((resolve) => { resolveRead = resolve; }),
+                                releaseLock: () => {}
+                            };
+                        }
+                    }
+                };
+            }
+            return { ok: false, status: 404 };
+        });
+
+        const connectPromise = source.connect('kyllier');
+        await vi.advanceTimersByTimeAsync(1);
+
+        source.disconnect();
+        resolveRead({
+            value: encoder.encode('id: stale\ndata: {"id":"stale","type":"message","author":{"displayName":"Ghost"},"message":{"text":"stale"}}\n\n'),
+            done: false
+        });
+        await connectPromise;
+
+        expect(mockChatRenderer.addChatMessage).not.toHaveBeenCalled();
+        expect(source.lastEventID).toBe('');
+        expect(source.stallTimeout).toBeNull();
+    });
+
+    it('does not re-fetch channel emotes on reconnect within EMOTES_TTL_MS', async () => {
+        global.fetch = vi.fn(async (url) => {
+            if (url.includes('/api/v1/channels/kyllier/emotes')) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        data: { emotes: [{ name: 'KyllieWave', url: '/api/media/stickers/wave.gif' }] }
+                    })
+                };
+            }
+            if (url.includes('/api/v2/chat/stream')) {
+                return { ok: true, status: 200, body: makeStreamBody([]) };
+            }
+            return { ok: false, status: 404 };
+        });
+
+        await source.connect('kyllier');
+        await source.connect('kyllier', { isRetry: true });
+
+        const channelEmoteCalls = global.fetch.mock.calls.filter(([u]) => u.includes('/api/v1/channels/kyllier/emotes'));
+        expect(channelEmoteCalls).toHaveLength(1);
     });
 });
