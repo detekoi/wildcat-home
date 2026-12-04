@@ -286,6 +286,38 @@ export function normalizeAltStreamBadges(author) {
     return ordered;
 }
 
+// Event types whose fields sit at the top level of the event.
+const FLAT_EVENT_TYPES = new Set(['message', 'reply', 'highlight', 'delete', 'clear', 'follow']);
+// Extra names for the nested detail object, by event type.
+const EVENT_DETAIL_ALIASES = {
+    raid_received: ['raid', 'raidReceived']
+};
+
+/**
+ * Lift the nested detail object of an AltStream alert event to the top level.
+ * A live V2 `redemption` event holds its fields in `ev.redemption`
+ * (`from`, `rewardName`, `cost`, `pointsName`). The V2 documentation has no
+ * samples for the other alert types, so the same shape is assumed for them:
+ * an object named after the type, or `data` as in V1.
+ * Top-level `id`, `type` and `author` are kept.
+ * @param {string} type
+ * @param {Object} ev
+ * @returns {Object}
+ */
+export function flattenAltStreamEvent(type, ev) {
+    if (!ev || typeof ev !== 'object' || FLAT_EVENT_TYPES.has(type)) return ev;
+    const keys = [type, ...(EVENT_DETAIL_ALIASES[type] || []), 'data'];
+    for (const key of keys) {
+        const detail = ev[key];
+        if (detail && typeof detail === 'object' && !Array.isArray(detail)) {
+            const flat = { ...ev, ...detail, id: ev.id, type: ev.type };
+            if (ev.author !== undefined) flat.author = ev.author;
+            return flat;
+        }
+    }
+    return ev;
+}
+
 function formatMoney(amount, currency) {
     if (amount === null || amount === undefined || amount === '') return '';
     const str = String(amount).trim();
@@ -691,7 +723,8 @@ export class AltStreamChatSource extends ChatSource {
         }
     }
 
-    _dispatchEvent(type, ev, eventId) {
+    _dispatchEvent(type, rawEvent, eventId) {
+        const ev = flattenAltStreamEvent(type, rawEvent);
         const author = ev.author && typeof ev.author === 'object' ? ev.author : {};
         const authorChannel = typeof author.channelName === 'string' ? author.channelName.trim().toLowerCase() : '';
 
@@ -800,9 +833,12 @@ export class AltStreamChatSource extends ChatSource {
             }
 
             case 'redemption': {
-                const user = ev.user?.displayName || ev.user?.username || author.displayName || ev.username || 'Someone';
+                const user = ev.from?.displayName || ev.from?.channelName || ev.user?.displayName || ev.user?.username || author.displayName || ev.username || 'Someone';
                 const rewardName = ev.rewardName || ev.reward?.name || ev.reward?.title || 'a reward';
                 const cost = ev.rewardCost ?? ev.cost ?? ev.reward?.cost;
+                const pointsName = typeof ev.pointsName === 'string' && ev.pointsName.trim()
+                    ? ev.pointsName.trim()
+                    : 'pts';
                 const userInput = typeof ev.userInput === 'string'
                     ? ev.userInput
                     : (typeof ev.message?.text === 'string' ? ev.message.text : '');
@@ -811,7 +847,7 @@ export class AltStreamChatSource extends ChatSource {
                     platform: 'altstream',
                     eventType: 'redemption',
                     icon: 'sparkles',
-                    text: `${user} redeemed ${rewardName}${cost !== undefined && cost !== null ? ` (${cost} pts)` : ''}!`,
+                    text: `${user} redeemed ${rewardName}${cost !== undefined && cost !== null ? ` (${cost} ${pointsName})` : ''}!`,
                     userMessage: userInput,
                     emotes
                 });
