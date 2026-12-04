@@ -6,7 +6,9 @@ export const ALTSTREAM_MEDIA_HOSTS = new Set(['altstream.online', 'media.altstre
 export const ALTSTREAM_TOKEN_PATTERN = /^as_bot_[A-Za-z0-9]{16,128}$/;
 export const ALTSTREAM_CHANNEL_PATTERN = /^[a-z0-9_-]{1,64}$/;
 
-const CONNECT_TIMEOUT_MS = 20000;
+// AltStream sends no response headers until its first keepalive ping.
+// That took about 18 seconds for an offline channel on 2026-12-04.
+const CONNECT_TIMEOUT_MS = 40000;
 const STALL_TIMEOUT_MS = 45000;
 const RECONNECT_MIN_MS = 2000;
 const RECONNECT_MAX_MS = 30000;
@@ -399,9 +401,11 @@ export class AltStreamChatSource extends ChatSource {
         const controller = new AbortController();
         this.abortController = controller;
 
+        // AltStream's CORS preflight allows only Content-Type, Authorization,
+        // X-Dock-Ticket and Last-Event-ID. Any other non-safelisted request
+        // header (such as Cache-Control) makes the browser block the stream.
         const headers = {
-            'Accept': 'text/event-stream',
-            'Cache-Control': 'no-cache'
+            'Accept': 'text/event-stream'
         };
         if (token) {
             headers['Authorization'] = `Bearer ${token}`;
@@ -439,6 +443,7 @@ export class AltStreamChatSource extends ChatSource {
             const response = await fetch(streamUrl, {
                 method: 'GET',
                 headers,
+                cache: 'no-store',
                 signal: controller.signal
             });
 

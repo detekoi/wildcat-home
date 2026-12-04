@@ -287,6 +287,12 @@ describe('AltStreamChatSource - SSE ingestion, emotes, events, and auth', () => 
         expect(streamCall[0]).toBe('https://altstream.online/api/v2/chat/stream?channel=letsgoashe');
         expect(streamCall[0]).not.toContain('token=');
         expect(streamCall[1].headers.Authorization).toBe(`Bearer ${valid}`);
+
+        // AltStream's CORS preflight rejects any other non-safelisted header.
+        const corsAllowed = new Set(['accept', 'authorization', 'last-event-id']);
+        for (const name of Object.keys(streamCall[1].headers)) {
+            expect(corsAllowed.has(name.toLowerCase())).toBe(true);
+        }
         expect(onChange).toHaveBeenLastCalledWith(false, 'letsgoashe', 'auth_error', 0);
 
         // Should NOT schedule a retry loop on 401
