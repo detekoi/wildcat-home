@@ -659,7 +659,7 @@ describe('ChatRenderer - AltStream support', () => {
         renderer.addChatMessage({
             platform: 'altstream',
             id: 'as-100',
-            username: 'Ashe',
+            username: 'ParfaitFair',
             message: '',
             pronouns: 'She/Her',
             altstreamBadges: ['broadcaster', 'altstreamSubscriber'],
@@ -693,7 +693,7 @@ describe('ChatRenderer - AltStream support', () => {
             renderer.addChatMessage({
                 platform: 'altstream',
                 id: `as-bad-${i}`,
-                username: 'Ashe',
+                username: 'ParfaitFair',
                 message: 'hello',
                 sticker: { url, name: 'hype' }
             });

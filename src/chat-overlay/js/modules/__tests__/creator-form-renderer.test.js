@@ -494,12 +494,12 @@ describe('CreatorFormRenderer - Save Preset control', () => {
 
         expect(domRefs.creatorAltStreamChannel.value).toBe('kyllier');
 
-        domRefs.creatorAltStreamChannel.value = 'letsgoashe';
+        domRefs.creatorAltStreamChannel.value = 'parfaitfair';
         const read = formRenderer.readFormConfig({}, domRefs, { includeChannel: true });
-        expect(read.lastAltStreamChannel).toBe('letsgoashe');
+        expect(read.lastAltStreamChannel).toBe('parfaitfair');
 
         domRefs.creatorAltStreamChannel.value = '';
-        const cleared = formRenderer.readFormConfig({ lastAltStreamChannel: 'letsgoashe' }, domRefs, { includeChannel: true });
+        const cleared = formRenderer.readFormConfig({ lastAltStreamChannel: 'parfaitfair' }, domRefs, { includeChannel: true });
         expect(cleared.lastAltStreamChannel).toBe('');
     });
 });

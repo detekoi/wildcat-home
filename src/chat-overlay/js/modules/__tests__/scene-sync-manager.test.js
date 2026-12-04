@@ -269,14 +269,14 @@ describe('SceneSyncManager', () => {
             ok: true,
             status: 200,
             json: async () => ({
-                config: { lastTwitchChannel: 'parfaitfair', lastYouTubeTarget: '@parfaitfair', lastAltStreamChannel: 'ashe' }
+                config: { lastTwitchChannel: 'parfaitfair', lastYouTubeTarget: '@parfaitfair', lastAltStreamChannel: 'parfaitfair' }
             })
         });
 
         await syncManager.fetchConfigFromProxy('rest-fallback-token');
         expect(mockChatConnection.connectTwitch).toHaveBeenCalledWith('parfaitfair');
         expect(mockChatConnection.connectYouTube).toHaveBeenCalledWith('@parfaitfair');
-        expect(mockChatConnection.connectAltStream).toHaveBeenCalledWith('ashe');
+        expect(mockChatConnection.connectAltStream).toHaveBeenCalledWith('parfaitfair');
 
         // Clearing lastAltStreamChannel remotely should disconnect AltStream
         syncManager.handleSnapshot({

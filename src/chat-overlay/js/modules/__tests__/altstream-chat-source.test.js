@@ -39,9 +39,9 @@ describe('AltStream helpers - URL parsing, media allowlist, token isolation', ()
 
     it('parses valid usernames, @handles, and altstream.online URLs', () => {
         expect(parseAltStreamChannel('Kyllier')).toBe('kyllier');
-        expect(parseAltStreamChannel('@LetsGoAshe')).toBe('letsgoashe');
+        expect(parseAltStreamChannel('@ParfaitFair')).toBe('parfaitfair');
         expect(parseAltStreamChannel('https://altstream.online/kyllier')).toBe('kyllier');
-        expect(parseAltStreamChannel('https://www.altstream.online/Ashe/chat')).toBe('ashe');
+        expect(parseAltStreamChannel('https://www.altstream.online/ParfaitFair/chat')).toBe('parfaitfair');
     });
 
     it('rejects spoofed hostnames and invalid channel names', () => {
@@ -307,10 +307,10 @@ describe('AltStreamChatSource - SSE ingestion, emotes, events, and auth', () => 
             return { ok: false, status: 404 };
         });
 
-        await source.connect('letsgoashe');
+        await source.connect('parfaitfair');
 
         const streamCall = global.fetch.mock.calls.find(([u]) => u.includes('/api/v2/chat/stream'));
-        expect(streamCall[0]).toBe('https://altstream.online/api/v2/chat/stream?channel=letsgoashe');
+        expect(streamCall[0]).toBe('https://altstream.online/api/v2/chat/stream?channel=parfaitfair');
         expect(streamCall[0]).not.toContain('token=');
         expect(streamCall[1].headers.Authorization).toBe(`Bearer ${valid}`);
 
@@ -319,7 +319,7 @@ describe('AltStreamChatSource - SSE ingestion, emotes, events, and auth', () => 
         for (const name of Object.keys(streamCall[1].headers)) {
             expect(corsAllowed.has(name.toLowerCase())).toBe(true);
         }
-        expect(onChange).toHaveBeenLastCalledWith(false, 'letsgoashe', 'auth_error', 0);
+        expect(onChange).toHaveBeenLastCalledWith(false, 'parfaitfair', 'auth_error', 0);
 
         // Should NOT schedule a retry loop on 401
         expect(source.reconnectTimeout).toBeNull();
