@@ -92,6 +92,15 @@
     --wc-ghost-shadow: light-dark(oklch(0.780 0.010 300), oklch(0.470 0.008 300));
     --wc-ghost-soft: color-mix(in oklab, var(--wc-ghost-shadow) 55%, transparent);
 
+    /* AltStream brand — the orange, the dark brown and the peach of the
+       AltStream fox logo. The orange is the same in both themes. The brown
+       text on it gives 4.9:1, where white gives 3.4:1. */
+    --wc-altstream: #fd4904;
+    --wc-on-altstream: #2a1b05;
+    --wc-altstream-dim: #ffdbb8;
+    --wc-altstream-dim: light-dark(#ffdbb8, #8f2a02);
+    --wc-altstream-soft: color-mix(in oklab, var(--wc-altstream-dim) 55%, transparent);
+
     /* Status — light fallback + light-dark() */
     --wc-ok: oklch(0.520 0.110 155);
     --wc-ok: light-dark(oklch(0.520 0.110 155), oklch(0.720 0.090 155));
@@ -187,6 +196,8 @@
     --wc-on-accent: oklch(0.170 0.004 300);
     --wc-ghost-shadow: oklch(0.470 0.008 300);
     --wc-ghost-soft: color-mix(in oklab, oklch(0.470 0.008 300) 55%, transparent);
+    --wc-altstream-dim: #8f2a02;
+    --wc-altstream-soft: color-mix(in oklab, #8f2a02 55%, transparent);
 
     /* Status — dark */
     --wc-ok: oklch(0.720 0.090 155);
@@ -679,6 +690,22 @@ a[target="_blank"].no-arrow::after {
 }
 
 .wc-btn--ghost:active { box-shadow: 1px 1px 0 var(--wc-ghost-shadow); }
+
+/* Sign in with AltStream — the brand colour of the other platform. */
+.wc-btn--altstream {
+    background: var(--wc-altstream);
+    color: var(--wc-on-altstream);
+    border-color: var(--wc-altstream);
+    box-shadow: 4px 4px 0 var(--wc-altstream-dim);
+}
+
+.wc-btn--altstream:hover,
+.wc-btn--altstream:focus-visible {
+    color: var(--wc-on-altstream);
+    box-shadow: 6px 6px 1px var(--wc-altstream-soft);
+}
+
+.wc-btn--altstream:active { box-shadow: 1px 1px 0 var(--wc-altstream-dim); }
 
 .wc-btn--danger {
     background: transparent;
