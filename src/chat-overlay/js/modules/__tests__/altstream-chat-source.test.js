@@ -268,6 +268,32 @@ describe('AltStreamChatSource - SSE ingestion, emotes, events, and auth', () => 
         expect(mockChatRenderer.renderAltStreamEvent.mock.calls[5][0].text).toBe('NewFollower followed the channel!');
     });
 
+    it('reads the nested detail of a live V2 redemption event', async () => {
+        // Shape copied from a live GET /api/v2/chat response on 2026-12-04.
+        const person = { id: 'u1', displayName: 'GirafaStev', channelName: 'girafastev', roles: {}, badges: [] };
+        const event = {
+            id: '2024794585',
+            type: 'redemption',
+            source: 'local',
+            sentAt: 1796399627000,
+            author: person,
+            redemption: { id: '11671', rewardId: '504', from: person, rewardName: 'Check-in!', cost: 1, pointsName: 'Stardust' }
+        };
+
+        global.fetch = vi.fn(async (url) => {
+            if (url.includes('/api/v2/chat/stream')) {
+                return { ok: true, status: 200, body: makeStreamBody([`data: ${JSON.stringify(event)}\n\n`]) };
+            }
+            return { ok: false, status: 404 };
+        });
+
+        await source.connect('kyllier');
+
+        expect(mockChatRenderer.renderAltStreamEvent).toHaveBeenCalledTimes(1);
+        expect(mockChatRenderer.renderAltStreamEvent.mock.calls[0][0].text)
+            .toBe('GirafaStev redeemed Check-in! (1 Stardust)!');
+    });
+
     it('sends stored bot token in Authorization header (never URL) and transitions to auth_error on 401 without fast retries', async () => {
         const valid = 'as_bot_' + 'f0e1d2c3'.repeat(4);
         saveStoredBotToken('default', valid);
@@ -287,6 +313,12 @@ describe('AltStreamChatSource - SSE ingestion, emotes, events, and auth', () => 
         expect(streamCall[0]).toBe('https://altstream.online/api/v2/chat/stream?channel=letsgoashe');
         expect(streamCall[0]).not.toContain('token=');
         expect(streamCall[1].headers.Authorization).toBe(`Bearer ${valid}`);
+
+        // AltStream's CORS preflight rejects any other non-safelisted header.
+        const corsAllowed = new Set(['accept', 'authorization', 'last-event-id']);
+        for (const name of Object.keys(streamCall[1].headers)) {
+            expect(corsAllowed.has(name.toLowerCase())).toBe(true);
+        }
         expect(onChange).toHaveBeenLastCalledWith(false, 'letsgoashe', 'auth_error', 0);
 
         // Should NOT schedule a retry loop on 401
