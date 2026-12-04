@@ -19,7 +19,8 @@ describe('SceneSyncManager', () => {
         };
         mockChatConnection = {
             connectTwitch: vi.fn(),
-            connectYouTube: vi.fn()
+            connectYouTube: vi.fn(),
+            connectAltStream: vi.fn()
         };
         mockSettingsPanel = {
             updateConfigPanelFromConfig: vi.fn()
@@ -265,13 +266,14 @@ describe('SceneSyncManager', () => {
             ok: true,
             status: 200,
             json: async () => ({
-                config: { lastTwitchChannel: 'parfaitfair', lastYouTubeTarget: '@parfaitfair' }
+                config: { lastTwitchChannel: 'parfaitfair', lastYouTubeTarget: '@parfaitfair', lastAltStreamChannel: 'ashe' }
             })
         });
 
         await syncManager.fetchConfigFromProxy('rest-fallback-token');
         expect(mockChatConnection.connectTwitch).toHaveBeenCalledWith('parfaitfair');
         expect(mockChatConnection.connectYouTube).toHaveBeenCalledWith('@parfaitfair');
+        expect(mockChatConnection.connectAltStream).toHaveBeenCalledWith('ashe');
     });
 
     it('should not cache a data-URL bgImage after pushConfig, since the server rewrites it', async () => {

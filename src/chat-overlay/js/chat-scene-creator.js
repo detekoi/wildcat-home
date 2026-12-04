@@ -153,6 +153,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 toggleUrlRevealBtn: document.getElementById('toggleUrlRevealBtn'),
                 creatorTwitchChannel: document.getElementById('creatorTwitchChannel'),
                 creatorYoutubeTarget: document.getElementById('creatorYoutubeTarget'),
+                creatorAltStreamChannel: document.getElementById('creatorAltStreamChannel'),
                 applyChannelBtn: document.getElementById('applyChannelBtn'),
                 saveSettingsBtn: document.getElementById('saveSettingsBtn'),
                 instanceUrlConfig: document.getElementById('instanceUrlConfig'),
@@ -464,10 +465,11 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!this.instanceManager.currentInstanceId) return;
             const twitch = this.dom.creatorTwitchChannel?.value?.trim();
             const youtube = this.dom.creatorYoutubeTarget?.value?.trim();
+            const altstream = this.dom.creatorAltStreamChannel?.value?.trim();
 
             await this.saveCurrentInstance({ includeChannel: true });
             this.formRenderer.sendPreviewUpdate();
-            UIHelpers.showNotification('Channel Connection Updated', `Connected to Twitch: ${twitch || 'None'}, YouTube: ${youtube || 'None'}`);
+            UIHelpers.showNotification('Channel Connection Updated', `Connected to Twitch: ${twitch || 'None'}, YouTube: ${youtube || 'None'}, AltStream: ${altstream || 'None'}`);
         }
 
         // Mint and push must happen atomically: a token that exists locally but has no
@@ -863,6 +865,10 @@ document.addEventListener('DOMContentLoaded', () => {
             if (this.dom.creatorYoutubeTarget) {
                 this.dom.creatorYoutubeTarget.addEventListener('input', handleFieldChange);
                 this.dom.creatorYoutubeTarget.addEventListener('change', handleFieldChange);
+            }
+            if (this.dom.creatorAltStreamChannel) {
+                this.dom.creatorAltStreamChannel.addEventListener('input', handleFieldChange);
+                this.dom.creatorAltStreamChannel.addEventListener('change', handleFieldChange);
             }
 
             window.addEventListener('beforeunload', (e) => {

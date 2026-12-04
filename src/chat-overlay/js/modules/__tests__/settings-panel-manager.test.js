@@ -48,8 +48,10 @@ describe('SettingsPanelManager - auto-provisioned sync token ends with a live su
         mockChatConnection = {
             getTwitchChannel: vi.fn(() => ''),
             getYouTubeTarget: vi.fn(() => ''),
+            getAltStreamChannel: vi.fn(() => ''),
             isTwitchConnected: vi.fn(() => false),
             isYouTubeConnected: vi.fn(() => false),
+            isAltStreamConnected: vi.fn(() => false),
             currentBroadcasterId: null
         };
         mockBadgeManager = { config: {}, fetchGlobalBadges: vi.fn((cb) => cb && cb()), fetchChannelBadges: vi.fn() };
@@ -157,6 +159,7 @@ describe('SettingsPanelManager - readPanelConfig reads live DOM state', () => {
         document.body.innerHTML = `
             <input type="text" id="text-color-hex">
             <input type="checkbox" id="hide-commands-toggle">
+            <input type="password" id="altstream-token-input">
         `;
         textColorHex = document.getElementById('text-color-hex');
 
@@ -167,14 +170,14 @@ describe('SettingsPanelManager - readPanelConfig reads live DOM state', () => {
             configManager,
             chatRenderer: { addSystemMessage: vi.fn(), addChatMessage: vi.fn(), config: {} },
             chatConnection: {
-                getTwitchChannel: vi.fn(() => ''), getYouTubeTarget: vi.fn(() => ''),
-                isTwitchConnected: vi.fn(() => false), isYouTubeConnected: vi.fn(() => false),
+                getTwitchChannel: vi.fn(() => ''), getYouTubeTarget: vi.fn(() => ''), getAltStreamChannel: vi.fn(() => ''),
+                isTwitchConnected: vi.fn(() => false), isYouTubeConnected: vi.fn(() => false), isAltStreamConnected: vi.fn(() => false),
                 currentBroadcasterId: null
             },
             badgeManager: { config: {}, fetchGlobalBadges: vi.fn(), fetchChannelBadges: vi.fn() },
             fontManager: { getCurrentFontValue: vi.fn(() => "'Inter', sans-serif") },
             themeManager: { lastAppliedThemeValue: 'default' },
-            domRefs: { textColorHex }
+            domRefs: { textColorHex, altstreamTokenInput: document.getElementById('altstream-token-input') }
         });
     });
 
@@ -203,5 +206,13 @@ describe('SettingsPanelManager - readPanelConfig reads live DOM state', () => {
         document.getElementById('hide-commands-toggle').checked = false;
 
         expect(settingsPanel.readPanelConfig().hideCommands).toBe(false);
+    });
+
+    it('never writes an AltStream bot token into readPanelConfig()', () => {
+        const tokenInput = document.getElementById('altstream-token-input');
+        tokenInput.value = 'as_bot_' + 'a1b2c3d4'.repeat(4);
+
+        const config = settingsPanel.readPanelConfig();
+        expect(JSON.stringify(config)).not.toContain('as_bot_');
     });
 });

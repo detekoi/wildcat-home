@@ -287,6 +287,7 @@ export class SceneSyncManager {
         // Capture previous channel settings to check channel reconnection guard
         const oldTwitch = this._configManager.config.lastTwitchChannel || this._configManager.config.lastChannel;
         const oldYouTube = this._configManager.config.lastYouTubeTarget;
+        const oldAltStream = this._configManager.config.lastAltStreamChannel;
 
         // Apply configuration live
         this._configManager.applyConfiguration(mergedConfig);
@@ -306,6 +307,7 @@ export class SceneSyncManager {
         // Channel-change guard: reconnect only when incoming channel differs from current channel
         const newTwitch = mergedConfig.lastTwitchChannel || mergedConfig.lastChannel;
         const newYouTube = mergedConfig.lastYouTubeTarget;
+        const newAltStream = mergedConfig.lastAltStreamChannel;
 
         if (this._chatConnection) {
             if (newTwitch && newTwitch !== oldTwitch) {
@@ -315,6 +317,10 @@ export class SceneSyncManager {
             if (newYouTube && newYouTube !== oldYouTube) {
                 console.log(`[SceneSyncManager] Channel change detected (YouTube: ${newYouTube}). Reconnecting...`);
                 this._chatConnection.connectYouTube(newYouTube);
+            }
+            if (newAltStream && newAltStream !== oldAltStream) {
+                console.log(`[SceneSyncManager] Channel change detected (AltStream: ${newAltStream}). Reconnecting...`);
+                this._chatConnection.connectAltStream?.(newAltStream);
             }
         }
 

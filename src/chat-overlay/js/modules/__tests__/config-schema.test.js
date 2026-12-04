@@ -15,7 +15,7 @@ const PROXY_ALLOWED_CONFIG_KEYS = new Set([
   'thirdPartyFilter7tvSexual', 'thirdPartyFilter7tvEpilepsy', 'thirdPartyFilter7tvEdgy',
   'thirdPartyEmoteCacheGlobalTTL', 'thirdPartyEmoteCacheChannelTTL',
   'enlargeSingleEmotes', 'bgColorOpacity', 'bgImageOpacity', 'topFade', 'chromaKey',
-  'googleFontFamily', 'bgImage', 'lastTwitchChannel', 'lastYouTubeTarget',
+  'googleFontFamily', 'bgImage', 'lastTwitchChannel', 'lastYouTubeTarget', 'lastAltStreamChannel',
   'showSuperChats', 'showMembershipEvents', 'showPlatformBadges', 'preChromaKeyOpacity', 'preChromaKeyColor', 'hideCommands'
 ]);
 

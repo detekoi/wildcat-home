@@ -164,7 +164,8 @@ button:hover {
 .connection-status[data-state="connected"]::before { background: #4caf50; }
 .connection-status[data-state="connecting"]::before,
 .connection-status[data-state="reconnecting"]::before { background: #e0a030; }
-.connection-status[data-state="error"]::before { background: #d05050; }
+.connection-status[data-state="error"]::before,
+.connection-status[data-state="auth_error"]::before { background: #d05050; }
 .connection-status[data-state="disconnected"]::before { background: #888; }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -672,6 +673,7 @@ button:hover {
 #config-panel #channel-form,
 #config-panel #twitch-channel-form,
 #config-panel #youtube-channel-form,
+#config-panel #altstream-channel-form,
 #config-panel .connection-row div[id$="-channel-form"] {
     display: flex;
     gap: 8px;
@@ -682,7 +684,8 @@ button:hover {
 
 #config-panel #channel-form label,
 #config-panel #twitch-channel-form label,
-#config-panel #youtube-channel-form label {
+#config-panel #youtube-channel-form label,
+#config-panel #altstream-channel-form label {
     flex-shrink: 0;
     margin-bottom: 0;
 }
@@ -690,7 +693,9 @@ button:hover {
 #config-panel #channel-form input[type="text"],
 #config-panel #twitch-channel-form input[type="text"],
 #config-panel #youtube-channel-form input[type="text"],
-#config-panel .connection-row input[type="text"] {
+#config-panel #altstream-channel-form input[type="text"],
+#config-panel .connection-row input[type="text"],
+#config-panel .connection-row input[type="password"] {
     flex-grow: 1;
     min-width: 100px;
     margin: 0;
@@ -700,9 +705,11 @@ button:hover {
 #config-panel #channel-form button,
 #config-panel #twitch-channel-form button,
 #config-panel #youtube-channel-form button,
+#config-panel #altstream-channel-form button,
 #config-panel #twitch-connect-btn,
 #config-panel #youtube-connect-btn,
-#config-panel .connection-row button:not(#twitch-disconnect-btn):not(#youtube-disconnect-btn) {
+#config-panel #altstream-connect-btn,
+#config-panel .connection-row button:not(#twitch-disconnect-btn):not(#youtube-disconnect-btn):not(#altstream-disconnect-btn) {
     flex-shrink: 0;
     padding: 6px 12px;
     margin-top: 0;
@@ -716,10 +723,34 @@ button:hover {
 
 #config-panel #disconnect-btn,
 #config-panel #twitch-disconnect-btn,
-#config-panel #youtube-disconnect-btn {
+#config-panel #youtube-disconnect-btn,
+#config-panel #altstream-disconnect-btn {
     width: 100%;
     margin-top: 5px;
     padding: 8px 15px;
+}
+
+#altstream-token-details {
+    margin-top: 6px;
+    font-size: 0.85em;
+}
+
+#altstream-token-details summary {
+    cursor: pointer;
+    opacity: 0.85;
+}
+
+#altstream-token-details .altstream-token-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin-top: 6px;
+}
+
+#altstream-token-details .help-text {
+    font-size: 0.85em;
+    opacity: 0.75;
+    margin-top: 4px;
 }
 
 /* Tooltip Styling for Theme Description */

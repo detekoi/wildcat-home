@@ -121,3 +121,44 @@
     --event-accent: #888;
     background: rgba(136, 136, 136, 0.06);
 }
+
+/* AltStream Event Accent Colors */
+.altstream-event {
+    --event-accent: #f97316;
+    background: rgba(249, 115, 22, 0.08);
+}
+
+.altstream-event--tip {
+    --event-accent: #10b981;
+    background: rgba(16, 185, 129, 0.1);
+}
+
+.altstream-event--subscription {
+    --event-accent: #ec4899;
+    background: rgba(236, 72, 153, 0.1);
+}
+
+.altstream-event--shop {
+    --event-accent: #f59e0b;
+    background: rgba(245, 158, 11, 0.1);
+}
+
+.altstream-event--redemption {
+    --event-accent: #a855f7;
+    background: rgba(168, 85, 247, 0.1);
+}
+
+.altstream-event--raid_received {
+    --event-accent: #f97316;
+    background: rgba(249, 115, 22, 0.12);
+}
+
+.altstream-event--follow {
+    --event-accent: #38bdf8;
+    background: rgba(56, 189, 248, 0.09);
+}
+
+.altstream-event--shoutout {
+    --event-accent: #fb923c;
+    background: rgba(251, 146, 60, 0.1);
+}

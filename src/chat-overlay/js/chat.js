@@ -51,6 +51,7 @@ import { bindSettingsEvents } from "./modules/chat-event-bindings.js";
         const initialConnectionPrompt = document.getElementById('initial-connection-prompt');
         const initialTwitchInput = document.getElementById('initial-twitch-input');
         const initialYoutubeInput = document.getElementById('initial-youtube-input');
+        const initialAltStreamInput = document.getElementById('initial-altstream-input');
         const initialConnectBtn = document.getElementById('initial-connect-btn');
         const openSettingsFromPromptBtn = document.getElementById('open-settings-from-prompt');
 
@@ -68,6 +69,11 @@ import { bindSettingsEvents } from "./modules/chat-event-bindings.js";
         const youtubeConnectBtn = document.getElementById('youtube-connect-btn');
         const youtubeDisconnectBtn = document.getElementById('youtube-disconnect-btn');
         const youtubeChannelInput = document.getElementById('youtube-channel-input');
+        const altstreamConnectBtn = document.getElementById('altstream-connect-btn');
+        const altstreamDisconnectBtn = document.getElementById('altstream-disconnect-btn');
+        const altstreamChannelInput = document.getElementById('altstream-channel-input');
+        const altstreamTokenInput = document.getElementById('altstream-token-input');
+        const altstreamTokenClearBtn = document.getElementById('altstream-token-clear-btn');
         const settingsBtn = document.getElementById('settings-btn');
         const configPanel = document.getElementById('config-panel');
         const saveConfigBtn = document.getElementById('save-config');
@@ -108,6 +114,7 @@ import { bindSettingsEvents } from "./modules/chat-event-bindings.js";
         const themePreview = document.getElementById('theme-preview');
         const twitchChannelForm = document.getElementById('twitch-channel-form');
         const youtubeChannelForm = document.getElementById('youtube-channel-form');
+        const altstreamChannelForm = document.getElementById('altstream-channel-form');
         const showBadgesToggle = document.getElementById('show-badges-toggle');
         const showPronounsToggle = document.getElementById('show-pronouns-toggle');
         const enlargeSingleEmotesToggle = document.getElementById('enlarge-single-emotes-toggle');
@@ -133,10 +140,10 @@ import { bindSettingsEvents } from "./modules/chat-event-bindings.js";
             fontSizeSlider, fontSizeValue, chatWidthInput, chatWidthValue,
             chatHeightInput, chatHeightValue, maxMessagesInput, showTimestampsInput,
             themePreview, chatWrapper, showBadgesToggle, showPronounsToggle,
-            enlargeSingleEmotesToggle, thirdPartyEmotesToggle, thirdPartyChannelEmotesToggle, thirdPartyFilter7tvTwitchDisallowedToggle, thirdPartyFilter7tvSexualToggle, thirdPartyFilter7tvEpilepsyToggle, thirdPartyFilter7tvEdgyToggle, configPanel, twitchChannelForm, youtubeChannelForm, 
-            twitchDisconnectBtn, youtubeDisconnectBtn, twitchChannelInput, youtubeChannelInput,
-            initialConnectionPrompt, initialTwitchInput, initialYoutubeInput, initialConnectBtn, openSettingsFromPromptBtn,
-            twitchConnectBtn, youtubeConnectBtn, settingsBtn, popupSettingsBtn, saveConfigBtn, cancelConfigBtn, resetConfigBtn,
+            enlargeSingleEmotesToggle, thirdPartyEmotesToggle, thirdPartyChannelEmotesToggle, thirdPartyFilter7tvTwitchDisallowedToggle, thirdPartyFilter7tvSexualToggle, thirdPartyFilter7tvEpilepsyToggle, thirdPartyFilter7tvEdgyToggle, configPanel, twitchChannelForm, youtubeChannelForm, altstreamChannelForm,
+            twitchDisconnectBtn, youtubeDisconnectBtn, altstreamDisconnectBtn, twitchChannelInput, youtubeChannelInput, altstreamChannelInput, altstreamTokenInput, altstreamTokenClearBtn,
+            initialConnectionPrompt, initialTwitchInput, initialYoutubeInput, initialAltStreamInput, initialConnectBtn, openSettingsFromPromptBtn,
+            twitchConnectBtn, youtubeConnectBtn, altstreamConnectBtn, settingsBtn, popupSettingsBtn, saveConfigBtn, cancelConfigBtn, resetConfigBtn,
             saveThemePresetBtn
         };
 
@@ -256,7 +263,8 @@ import { bindSettingsEvents } from "./modules/chat-event-bindings.js";
             connected: 'Connected',
             reconnecting: 'Reconnecting',
             disconnected: 'Disconnected',
-            error: 'Connection error'
+            error: 'Connection error',
+            auth_error: 'Login required (bot token needed)'
         };
 
         function renderPlatformStatus(prefix, isConnected, channelName, state, attempt) {
@@ -290,7 +298,7 @@ import { bindSettingsEvents } from "./modules/chat-event-bindings.js";
         }
 
         chatConnection.onConnectionChange((platform, isConnected, channelName, state, attempt) => {
-            const isAnyActive = chatConnection.twitch.isActive() || chatConnection.youtube.isActive();
+            const isAnyActive = chatConnection.twitch.isActive() || chatConnection.youtube.isActive() || chatConnection.altstream.isActive();
             updateConnectionStateUI(isAnyActive);
             renderPlatformStatus(platform, isConnected, channelName, state, attempt);
 
@@ -407,8 +415,9 @@ import { bindSettingsEvents } from "./modules/chat-event-bindings.js";
             // Auto-connect if last channel is saved
             const savedTwitch = configManager.config.lastTwitchChannel || configManager.config.lastChannel;
             const savedYouTube = configManager.config.lastYouTubeTarget;
+            const savedAltStream = configManager.config.lastAltStreamChannel;
 
-            if (savedTwitch || savedYouTube) {
+            if (savedTwitch || savedYouTube || savedAltStream) {
                 updateConnectionStateUI(true);
                 if (savedTwitch) {
                     if (twitchChannelInput) twitchChannelInput.value = savedTwitch;
@@ -418,14 +427,21 @@ import { bindSettingsEvents } from "./modules/chat-event-bindings.js";
                     if (youtubeChannelInput) youtubeChannelInput.value = savedYouTube;
                     if (initialYoutubeInput) initialYoutubeInput.value = savedYouTube;
                 }
+                if (savedAltStream) {
+                    if (altstreamChannelInput) altstreamChannelInput.value = savedAltStream;
+                    if (initialAltStreamInput) initialAltStreamInput.value = savedAltStream;
+                }
                 if (savedTwitch && !chatConnection.twitch.isActive()) chatConnection.connectTwitch(savedTwitch);
                 if (savedYouTube && !chatConnection.youtube.isActive()) chatConnection.connectYouTube(savedYouTube);
+                if (savedAltStream && !chatConnection.altstream.isActive()) chatConnection.connectAltStream(savedAltStream);
             } else {
                 updateConnectionStateUI(false);
                 if (twitchChannelInput) twitchChannelInput.value = '';
                 if (initialTwitchInput) initialTwitchInput.value = '';
                 if (youtubeChannelInput) youtubeChannelInput.value = '';
                 if (initialYoutubeInput) initialYoutubeInput.value = '';
+                if (altstreamChannelInput) altstreamChannelInput.value = '';
+                if (initialAltStreamInput) initialAltStreamInput.value = '';
             }
         }
 

@@ -24,6 +24,7 @@
             https://firestore.googleapis.com
             https://api.pronouns.alejo.io
             https://api.betterttv.net https://api.frankerfacez.com https://7tv.io
+            https://altstream.online
             https://app.rybbit.io
             wss://irc-ws.chat.twitch.tv wss://ytchat.wildcat.chat
             http://localhost:8091 ws://localhost:8092;
@@ -31,9 +32,9 @@
         object-src 'none';
         base-uri 'self';
         form-action 'self'">
-    <title>Chat Overlay for Twitch & YouTube</title>
+    <title>Chat Overlay for Twitch, YouTube & AltStream</title>
     <meta name="description"
-        content="Twitch & YouTube chat overlay with support for multiple chat scenes via URL parameters (e.g., ?scene=gaming)">
+        content="Twitch, YouTube & AltStream chat overlay with support for multiple chat scenes via URL parameters (e.g., ?scene=gaming)">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://www.gstatic.com">
@@ -65,9 +66,14 @@
                 <input type="text" id="initial-twitch-input" placeholder="Twitch username" style="width: 100%;">
             </div>
             
-            <div style="margin-bottom: 15px;">
+            <div style="margin-bottom: 10px;">
                 <label for="initial-youtube-input" style="display:block; text-align:left; font-size: 0.9em; margin-bottom: 3px;">YouTube</label>
                 <input type="text" id="initial-youtube-input" placeholder="@handle or Video URL" style="width: 100%;">
+            </div>
+
+            <div style="margin-bottom: 15px;">
+                <label for="initial-altstream-input" style="display:block; text-align:left; font-size: 0.9em; margin-bottom: 3px;">AltStream</label>
+                <input type="text" id="initial-altstream-input" placeholder="AltStream username or URL" style="width: 100%;">
             </div>
 
             <button id="initial-connect-btn" style="width: 100%; margin-bottom: 10px;">Connect</button>
@@ -121,6 +127,27 @@
                 <button id="youtube-connect-btn" style="flex-shrink: 0;"><i data-lucide="plug" class="lucide-inline"></i> Connect</button>
             </div>
             <button id="youtube-disconnect-btn" style="display: none; background: #aa5555; width: 100%; margin-top: 5px;">Disconnect</button>
+        </div>
+
+        <!-- AltStream -->
+        <div class="config-row connection-row">
+            <div class="connection-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                <div><span class="platform-badge platform-altstream"></span><strong>AltStream</strong></div>
+                <span class="connection-status" id="altstream-status" role="status" style="font-size: 0.8em;"></span>
+            </div>
+            <div id="altstream-channel-form" style="display: flex; gap: 8px; align-items: center; width: 100%;">
+                <input type="text" id="altstream-channel-input" placeholder="AltStream username or URL" style="flex: 1;">
+                <button id="altstream-connect-btn" style="flex-shrink: 0;"><i data-lucide="plug" class="lucide-inline"></i> Connect</button>
+            </div>
+            <button id="altstream-disconnect-btn" style="display: none; background: #aa5555; width: 100%; margin-top: 5px;">Disconnect</button>
+            <details id="altstream-token-details">
+                <summary>Bot token (only for 18+ or login-gated channels)</summary>
+                <div class="altstream-token-row">
+                    <input type="password" id="altstream-token-input" placeholder="as_bot_..." autocomplete="off" spellcheck="false" aria-describedby="altstream-token-help">
+                    <button type="button" id="altstream-token-clear-btn">Clear</button>
+                </div>
+                <div id="altstream-token-help" class="help-text">Create a bot token in your AltStream settings. The token stays in this browser only.</div>
+            </details>
         </div>
 
         <div class="config-row theme-section">

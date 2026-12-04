@@ -332,6 +332,32 @@ export class ConfigManager {
     }
 
     /**
+     * Save only the last AltStream channel
+     */
+    saveLastAltStreamChannelOnly(channelToSave, sceneName = 'default') {
+        if (!channelToSave) {
+            console.warn("[saveLastAltStreamChannelOnly] Attempted to save empty channel.");
+            return;
+        }
+        try {
+            const configKey = `chatConfig-${sceneName}`;
+            let currentFullConfig = {};
+            try {
+                const saved = localStorage.getItem(configKey);
+                if (saved) currentFullConfig = JSON.parse(saved);
+            } catch (parseError) {
+                console.error("[saveLastAltStreamChannelOnly] Error parsing existing config:", parseError);
+            }
+
+            currentFullConfig.lastAltStreamChannel = channelToSave;
+            localStorage.setItem(configKey, JSON.stringify(currentFullConfig));
+            this.config.lastAltStreamChannel = channelToSave;
+        } catch (storageError) {
+            console.error("[saveLastAltStreamChannelOnly] Error saving lastAltStreamChannel:", storageError);
+        }
+    }
+
+    /**
      * Update a single config value
      */
     updateConfig(key, value) {

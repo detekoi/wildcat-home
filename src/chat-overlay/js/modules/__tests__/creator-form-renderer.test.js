@@ -472,4 +472,30 @@ describe('CreatorFormRenderer - Save Preset control', () => {
         expect(theme.isUserPreset).toBe(true);
         expect(document.getElementById('schema-input-theme').value).toBe(theme.value);
     });
+
+    it('populates and reads creatorAltStreamChannel as lastAltStreamChannel when includeChannel is true', () => {
+        document.body.innerHTML += `
+            <input type="text" id="creatorTwitchChannel">
+            <input type="text" id="creatorYoutubeTarget">
+            <input type="text" id="creatorAltStreamChannel">
+        `;
+        const domRefs = {
+            creatorTwitchChannel: document.getElementById('creatorTwitchChannel'),
+            creatorYoutubeTarget: document.getElementById('creatorYoutubeTarget'),
+            creatorAltStreamChannel: document.getElementById('creatorAltStreamChannel')
+        };
+
+        formRenderer.renderSchemaForm(container);
+        formRenderer.populateForm({
+            id: 'scene-as',
+            name: 'AltStream Scene',
+            config: { lastAltStreamChannel: 'kyllier' }
+        }, domRefs);
+
+        expect(domRefs.creatorAltStreamChannel.value).toBe('kyllier');
+
+        domRefs.creatorAltStreamChannel.value = 'letsgoashe';
+        const read = formRenderer.readFormConfig({}, domRefs, { includeChannel: true });
+        expect(read.lastAltStreamChannel).toBe('letsgoashe');
+    });
 });

@@ -596,3 +596,132 @@ describe('ChatRenderer - Command filtering', () => {
         expect(superChatSpy).toHaveBeenCalled();
     });
 });
+
+describe('ChatRenderer - AltStream support', () => {
+    let renderer;
+    let mockScrollManager;
+    let mockBadgeManager;
+    let mockPronounManager;
+
+    beforeEach(() => {
+        document.body.innerHTML = `
+            <div id="chat-messages"></div>
+            <div id="popup-messages"></div>
+        `;
+
+        mockScrollManager = {
+            ensureSentinelLast: vi.fn(),
+            scrollToBottom: vi.fn(),
+            isUserScrolledToBottom: vi.fn(() => true),
+            setScrollTop: vi.fn(),
+            stickToBottomSoon: vi.fn()
+        };
+        mockBadgeManager = {
+            createBadgeElement: vi.fn(() => null)
+        };
+        mockPronounManager = {
+            getPronounDisplay: vi.fn(() => null),
+            getUserPronoun: vi.fn(async () => 'He/Him')
+        };
+
+        renderer = new ChatRenderer(
+            { chatMode: 'window', showBadges: true, showPronouns: true, showPlatformBadges: true, showSuperChats: true, showMembershipEvents: true },
+            mockScrollManager,
+            mockBadgeManager,
+            mockPronounManager
+        );
+    });
+
+    it('allows AltStream emote URLs on altstream.online and media.altstream.online, and rejects spoofed hosts', () => {
+        const validFrag = renderer.buildMessageContentDOM(
+            ':Wave: :Cool:',
+            {
+                'https://altstream.online/api/media/stickers/wave.gif': ['0-5'],
+                'https://media.altstream.online/altstream-images/stickers/cool.png': ['7-12']
+            },
+            false,
+            'altstream'
+        );
+        const imgs = validFrag.querySelectorAll('img.emote.altstream-emote');
+        expect(imgs).toHaveLength(2);
+
+        const spoofFrag = renderer.buildMessageContentDOM(
+            ':Evil:',
+            { 'https://altstream.online.attacker.com/evil.gif': ['0-5'] },
+            false,
+            'altstream'
+        );
+        expect(spoofFrag.querySelectorAll('img')).toHaveLength(0);
+        expect(spoofFrag.textContent).toBe(':Evil:');
+    });
+
+    it('renders sticker-only AltStream messages, native pronouns without Alejo lookup, role badges, and replies', () => {
+        renderer.addChatMessage({
+            platform: 'altstream',
+            id: 'as-100',
+            username: 'Ashe',
+            message: '',
+            pronouns: 'She/Her',
+            altstreamBadges: ['broadcaster', 'altstreamSubscriber'],
+            sticker: { url: 'https://altstream.online/api/media/stickers/hype.png', name: 'hype' },
+            reply: { messageId: 'as-99', messageAuthorDisplayName: 'ViewerOne' }
+        });
+
+        expect(mockPronounManager.getUserPronoun).not.toHaveBeenCalled();
+        const msg = document.querySelector('#chat-messages .chat-message');
+        expect(msg).not.toBeNull();
+        expect(msg.dataset.platform).toBe('altstream');
+        expect(msg.dataset.messageId).toBe('as-100');
+        expect(msg.querySelector('.platform-badge.platform-altstream')).not.toBeNull();
+        expect(msg.querySelector('.pronoun-badge').textContent).toBe('She/Her');
+        expect(msg.querySelectorAll('.altstream-badge')).toHaveLength(2);
+        expect(msg.querySelector('.chat-reply-context').textContent).toContain('ViewerOne');
+        expect(msg.querySelector('img.chat-sticker.chat-sticker--only').getAttribute('src')).toBe(
+            'https://altstream.online/api/media/stickers/hype.png'
+        );
+    });
+
+    it('removes a single AltStream message by ID and clears only AltStream messages in multistream', () => {
+        renderer.addChatMessage({ platform: 'twitch', id: 'tw-1', username: 'TwitchUser', message: 'hello from twitch' });
+        renderer.addChatMessage({ platform: 'altstream', id: 'as-1', username: 'ASUser1', message: 'first' });
+        renderer.addChatMessage({ platform: 'altstream', id: 'as-2', username: 'ASUser2', message: 'second' });
+
+        expect(document.querySelectorAll('#chat-messages .chat-message')).toHaveLength(3);
+
+        renderer.removeMessageById('altstream', 'as-1');
+        expect(document.querySelectorAll('#chat-messages .chat-message')).toHaveLength(2);
+
+        renderer.clearPlatformMessages('altstream');
+        const remaining = document.querySelectorAll('#chat-messages .chat-message');
+        expect(remaining).toHaveLength(1);
+        expect(remaining[0].dataset.platform).toBe('twitch');
+    });
+
+    it('renders AltStream stream event cards including follow and respects Super Chat / Membership toggles', () => {
+        renderer.renderAltStreamEvent({
+            platform: 'altstream',
+            eventType: 'follow',
+            icon: 'user-plus',
+            text: 'Viewer followed the channel!'
+        });
+        expect(document.querySelectorAll('#chat-messages .altstream-event--follow')).toHaveLength(1);
+
+        renderer.config.showSuperChats = false;
+        renderer.renderAltStreamEvent({
+            platform: 'altstream',
+            eventType: 'tip',
+            icon: 'heart',
+            text: 'Donor tipped $5!'
+        });
+        expect(document.querySelectorAll('#chat-messages .altstream-event--tip')).toHaveLength(0);
+
+        renderer.config.showMembershipEvents = false;
+        renderer.renderAltStreamEvent({
+            platform: 'altstream',
+            eventType: 'subscription',
+            icon: 'star',
+            text: 'Subbed!'
+        });
+        expect(document.querySelectorAll('#chat-messages .altstream-event--subscription')).toHaveLength(0);
+    });
+});

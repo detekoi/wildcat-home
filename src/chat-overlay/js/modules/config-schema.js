@@ -8,6 +8,7 @@ export const RUNTIME_KEYS = new Set([
     'googleFontFamily',
     'lastTwitchChannel',
     'lastYouTubeTarget',
+    'lastAltStreamChannel',
     'preChromaKeyOpacity',
     'preChromaKeyColor'
 ]);

@@ -34,6 +34,27 @@ function thirdPartyFallbacks(url) {
     return [url.replace('3x.webp', '2x.webp'), url.replace('3x.webp', '1x.webp')];
 }
 
+const ALTSTREAM_MEDIA_HOSTS = new Set(['altstream.online', 'media.altstream.online']);
+
+function isAllowedAltStreamUrl(rawUrl) {
+    if (typeof rawUrl !== 'string' || !rawUrl.startsWith('https://')) return false;
+    try {
+        const parsed = new URL(rawUrl);
+        return parsed.protocol === 'https:' && ALTSTREAM_MEDIA_HOSTS.has(parsed.hostname.toLowerCase());
+    } catch {
+        return false;
+    }
+}
+
+const ALTSTREAM_BADGE_META = {
+    broadcaster: { label: 'Broadcaster', short: 'HOST', cls: 'broadcaster' },
+    staff: { label: 'Staff', short: 'STAFF', cls: 'staff' },
+    moderator: { label: 'Moderator', short: 'MOD', cls: 'moderator' },
+    bot: { label: 'Bot', short: 'BOT', cls: 'bot' },
+    channelSubscriber: { label: 'Channel Supporter', short: 'SUB', cls: 'channel-sub' },
+    altstreamSubscriber: { label: 'Platform Supporter', short: 'SUP', cls: 'platform-sub' }
+};
+
 export class ChatRenderer {
     constructor(config, scrollManager, badgeManager, pronounManager, cheermoteManager, thirdPartyEmoteManager = null) {
         this.config = config;
@@ -120,6 +141,89 @@ export class ChatRenderer {
     }
 
     /**
+     * Render an AltStream stream event (tip, subscription, shop, redemption, raid_received, follow, shoutout)
+     * Called from AltStreamChatSource
+     */
+    renderAltStreamEvent(data) {
+        this.eventRenderer.renderAltStreamEvent(data);
+    }
+
+    /**
+     * Build compact badge pills for AltStream author roles/badges.
+     * @param {Array<string>} badges
+     * @returns {HTMLElement|null}
+     */
+    _createAltStreamBadgeElement(badges) {
+        if (!this.config.showBadges || !Array.isArray(badges) || badges.length === 0) return null;
+        const container = document.createElement('span');
+        container.className = 'badges';
+        for (const rawBadge of badges) {
+            if (typeof rawBadge !== 'string' || !rawBadge.trim()) continue;
+            const key = rawBadge.trim();
+            const meta = ALTSTREAM_BADGE_META[key];
+            const pill = document.createElement('span');
+            const safeSlug = (meta?.cls || key.toLowerCase().replace(/[^a-z0-9_-]/g, '-'));
+            pill.className = `altstream-badge altstream-badge--${safeSlug}`;
+            pill.textContent = meta ? meta.short : key.toUpperCase();
+            pill.title = meta ? meta.label : key;
+            pill.setAttribute('aria-label', meta ? meta.label : key);
+            container.appendChild(pill);
+        }
+        return container.hasChildNodes() ? container : null;
+    }
+
+    /**
+     * Remove a specific message by platform and message ID (used for moderation delete events).
+     * Compares dataset properties directly instead of building CSS selectors from untrusted IDs.
+     */
+    removeMessageById(platform, messageId) {
+        if (!platform || messageId === undefined || messageId === null || String(messageId) === '') return;
+        const targetId = String(messageId);
+        if (this.chatMessages) {
+            for (const el of Array.from(this.chatMessages.children)) {
+                if (el !== this.scrollManager?.bottomSentinel
+                    && el.dataset?.platform === platform
+                    && el.dataset?.messageId === targetId) {
+                    el.remove();
+                }
+            }
+            this.scrollManager?.ensureSentinelLast?.();
+        }
+        const popupMessages = document.getElementById('popup-messages');
+        if (popupMessages) {
+            for (const el of Array.from(popupMessages.children)) {
+                if (el.dataset?.platform === platform && el.dataset?.messageId === targetId) {
+                    this.removePopup(el);
+                }
+            }
+        }
+    }
+
+    /**
+     * Remove all messages belonging to a specific platform (e.g. AltStream clear event),
+     * leaving messages from other platforms intact.
+     */
+    clearPlatformMessages(platform) {
+        if (!platform) return;
+        if (this.chatMessages) {
+            for (const el of Array.from(this.chatMessages.children)) {
+                if (el !== this.scrollManager?.bottomSentinel && el.dataset?.platform === platform) {
+                    el.remove();
+                }
+            }
+            this.scrollManager?.ensureSentinelLast?.();
+        }
+        const popupMessages = document.getElementById('popup-messages');
+        if (popupMessages) {
+            for (const el of Array.from(popupMessages.children)) {
+                if (el.dataset?.platform === platform) {
+                    this.removePopup(el);
+                }
+            }
+        }
+    }
+
+    /**
      * Resolve the target container for appending messages (shared by all render methods)
      * @returns {{ container: HTMLElement|null, isPopup: boolean }}
      */
@@ -156,7 +260,9 @@ export class ChatRenderer {
      */
     addChatMessage(data) {
         try {
-            if (!data.username || !data.message) return;
+            const hasSticker = !!(data.sticker && isAllowedAltStreamUrl(data.sticker.url));
+            const messageText = typeof data.message === 'string' ? data.message : '';
+            if (!data.username || (!messageText && !hasSticker)) return;
 
             let targetContainer;
             let currentScrollArea;
@@ -186,16 +292,32 @@ export class ChatRenderer {
                 return;
             }
 
-            if (this.config.hideCommands && data.message.trimStart().startsWith('!')) return;
+            if (this.config.hideCommands && messageText.trimStart().startsWith('!')) return;
 
             const shouldScroll = this.config.chatMode === 'window' && this.scrollManager.autoFollow;
             const messageElement = document.createElement('div');
+            const platform = data.platform || 'twitch';
+            messageElement.dataset.platform = platform;
+            if (data.id !== undefined && data.id !== null && String(data.id) !== '') {
+                messageElement.dataset.messageId = String(data.id);
+            }
 
             if (this.config.chatMode === 'popup') {
                 messageElement.className = 'popup-message';
                 messageElement.classList.add(this.config.popup?.direction || 'from-bottom');
             } else {
                 messageElement.className = 'chat-message';
+            }
+            if (data.isHighlighted) {
+                messageElement.classList.add('highlighted-message');
+            }
+
+            if (data.reply && (data.reply.messageAuthorDisplayName || data.reply.messageAuthorChannelName)) {
+                const replyAuthor = data.reply.messageAuthorDisplayName || data.reply.messageAuthorChannelName;
+                const replyEl = document.createElement('div');
+                replyEl.className = 'chat-reply-context';
+                replyEl.textContent = `↩ Replying to @${replyAuthor}`;
+                messageElement.appendChild(replyEl);
             }
 
             let timestamp = '';
@@ -211,8 +333,8 @@ export class ChatRenderer {
 
             // Build node tree dynamically instead of via innerHTML
             const hasBits = !!(data.tags?.bits);
-            const contentNodes = this.buildMessageContentDOM(data.message, data.emotes, hasBits, data.platform || 'twitch');
-            const isSingleEmote = this.checkSingleEmoteNodes(contentNodes);
+            const contentNodes = this.buildMessageContentDOM(messageText, data.emotes, hasBits, platform);
+            const isSingleEmote = !hasSticker && this.checkSingleEmoteNodes(contentNodes);
 
             if (timestamp) {
                 const tsSpan = document.createElement('span');
@@ -223,7 +345,6 @@ export class ChatRenderer {
 
             const showPlatformBadges = this.config.showPlatformBadges !== false;
             if (showPlatformBadges) {
-                const platform = data.platform || 'twitch';
                 const pBadge = document.createElement('span');
                 pBadge.className = `platform-badge platform-${platform}`;
                 pBadge.setAttribute('aria-label', platform);
@@ -232,33 +353,40 @@ export class ChatRenderer {
 
             const badgesEl = data.tags?.badges
                 ? this.badgeManager.createBadgeElement(data.tags.badges, this.currentBroadcasterId)
-                : null;
+                : (Array.isArray(data.altstreamBadges) ? this._createAltStreamBadgeElement(data.altstreamBadges) : null);
             if (badgesEl) messageElement.appendChild(badgesEl);
 
             if (this.config.showPronouns !== false) {
-                const cachedPronoun = this.pronounManager?.getPronounDisplay(data.username);
-                if (cachedPronoun) {
+                if (typeof data.pronouns === 'string' && data.pronouns.trim()) {
                     const pSpan = document.createElement('span');
                     pSpan.className = 'pronoun-badge';
-                    pSpan.textContent = cachedPronoun;
+                    pSpan.textContent = data.pronouns.trim();
                     messageElement.appendChild(pSpan);
-                } else if (this.pronounManager) {
-                    const boxId = `msg-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-                    const pStub = document.createElement('span');
-                    pStub.className = 'pronoun-badge';
-                    pStub.id = `pronoun-${boxId}`;
-                    pStub.style.display = 'none';
-                    messageElement.appendChild(pStub);
+                } else if (platform === 'twitch') {
+                    const cachedPronoun = this.pronounManager?.getPronounDisplay(data.username);
+                    if (cachedPronoun) {
+                        const pSpan = document.createElement('span');
+                        pSpan.className = 'pronoun-badge';
+                        pSpan.textContent = cachedPronoun;
+                        messageElement.appendChild(pSpan);
+                    } else if (this.pronounManager) {
+                        const boxId = `msg-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+                        const pStub = document.createElement('span');
+                        pStub.className = 'pronoun-badge';
+                        pStub.id = `pronoun-${boxId}`;
+                        pStub.style.display = 'none';
+                        messageElement.appendChild(pStub);
 
-                    this.pronounManager.getUserPronoun(data.username).then(pronoun => {
-                        if (pronoun) {
-                            const el = document.getElementById(`pronoun-${boxId}`);
-                            if (el) {
-                                el.textContent = pronoun;
-                                el.style.display = 'inline';
+                        this.pronounManager.getUserPronoun(data.username).then(pronoun => {
+                            if (pronoun) {
+                                const el = document.getElementById(`pronoun-${boxId}`);
+                                if (el) {
+                                    el.textContent = pronoun;
+                                    el.style.display = 'inline';
+                                }
                             }
-                        }
-                    });
+                        });
+                    }
                 }
             }
 
@@ -275,6 +403,14 @@ export class ChatRenderer {
                 contentContainer.style.color = userColor;
             }
             contentContainer.appendChild(contentNodes);
+            if (hasSticker) {
+                const stickerImg = document.createElement('img');
+                stickerImg.className = messageText.trim() ? 'chat-sticker' : 'chat-sticker chat-sticker--only';
+                stickerImg.src = data.sticker.url;
+                stickerImg.alt = data.sticker.name || 'Sticker';
+                stickerImg.title = data.sticker.name || 'Sticker';
+                contentContainer.appendChild(stickerImg);
+            }
             messageElement.appendChild(contentContainer);
 
             // Apply single-emote class if detected
@@ -482,11 +618,12 @@ export class ChatRenderer {
                     lastEmote = { node: img, end: pos.end };
                     lastIndex = pos.end + 1;
                 } else {
-                    // Render native Twitch / YT emote
+                    // Render native Twitch / YT / AltStream emote
                     const emoteCode = message.substring(pos.start, pos.end + 1);
 
                     let isYtEmoji = false;
-                    if (pos.id.startsWith('http')) {
+                    const isAltStreamEmote = isAllowedAltStreamUrl(pos.id);
+                    if (!isAltStreamEmote && pos.id.startsWith('http')) {
                         try {
                             const emoteUrl = new URL(pos.id);
                             const host = emoteUrl.hostname;
@@ -504,6 +641,13 @@ export class ChatRenderer {
                     img.className = 'emote';
                     if (isYtEmoji) {
                         img.classList.add('yt-emoji');
+                        img.src = pos.id;
+                        img.alt = emoteCode;
+                        img.title = emoteCode;
+                        frag.appendChild(img);
+                        lastEmote = null;
+                    } else if (isAltStreamEmote) {
+                        img.classList.add('altstream-emote');
                         img.src = pos.id;
                         img.alt = emoteCode;
                         img.title = emoteCode;

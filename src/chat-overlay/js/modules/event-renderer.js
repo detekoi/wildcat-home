@@ -142,4 +142,71 @@ export class EventRenderer {
         itemContainer.appendChild(eventEl);
         this.chatRenderer._finalizeAppend(itemContainer, container, isPopup);
     }
+
+    /**
+     * Render an AltStream stream event (tip, subscription, shop, redemption, raid_received, follow, shoutout)
+     * Called from AltStreamChatSource
+     */
+    renderAltStreamEvent(data) {
+        if (!data || !data.eventType) return;
+
+        if ((data.eventType === 'tip' || data.eventType === 'shop') && this.config.showSuperChats === false) {
+            return;
+        }
+        if (data.eventType === 'subscription' && this.config.showMembershipEvents === false) {
+            return;
+        }
+
+        const { container, isPopup } = this.chatRenderer._resolveTargetContainer();
+        if (!container) return;
+
+        const itemContainer = document.createElement('div');
+        itemContainer.dataset.platform = 'altstream';
+        itemContainer.className = isPopup
+            ? 'popup-message altstream-event-message'
+            : 'chat-message altstream-event-message';
+        if (isPopup) itemContainer.classList.add(this.config.popup?.direction || 'from-bottom');
+
+        const safeType = String(data.eventType).toLowerCase().replace(/[^a-z0-9_-]/g, '-');
+        const eventEl = document.createElement('div');
+        eventEl.className = `twitch-event altstream-event altstream-event--${safeType}`;
+
+        const headerEl = document.createElement('div');
+        headerEl.className = 'twitch-event-header';
+
+        if (this.config.showPlatformBadges !== false) {
+            const pBadge = document.createElement('span');
+            pBadge.className = 'platform-badge platform-altstream';
+            pBadge.setAttribute('aria-label', 'altstream');
+            headerEl.appendChild(pBadge);
+        }
+
+        if (data.icon) {
+            const iconEl = document.createElement('i');
+            iconEl.className = 'twitch-event-icon';
+            iconEl.setAttribute('data-lucide', data.icon);
+            headerEl.appendChild(iconEl);
+            if (typeof lucide !== 'undefined') {
+                try { lucide.createIcons({ attrs: { class: 'twitch-event-icon-svg' }, nameAttr: 'data-lucide', nodes: [iconEl] }); } catch (e) { /* fallback */ }
+            }
+        }
+
+        const textEl = document.createElement('span');
+        textEl.className = 'twitch-event-text';
+        textEl.textContent = data.text || '';
+        headerEl.appendChild(textEl);
+
+        eventEl.appendChild(headerEl);
+
+        if (data.userMessage) {
+            const bodyEl = document.createElement('div');
+            bodyEl.className = 'twitch-event-body';
+            const contentNodes = this.chatRenderer.buildMessageContentDOM(data.userMessage, data.emotes, false, 'altstream');
+            bodyEl.appendChild(contentNodes);
+            eventEl.appendChild(bodyEl);
+        }
+
+        itemContainer.appendChild(eventEl);
+        this.chatRenderer._finalizeAppend(itemContainer, container, isPopup);
+    }
 }

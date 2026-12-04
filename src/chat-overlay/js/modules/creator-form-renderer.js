@@ -677,6 +677,7 @@ export class CreatorFormRenderer {
 
         if (domRefs.creatorTwitchChannel) domRefs.creatorTwitchChannel.value = config.lastTwitchChannel || config.lastChannel || '';
         if (domRefs.creatorYoutubeTarget) domRefs.creatorYoutubeTarget.value = config.lastYouTubeTarget || '';
+        if (domRefs.creatorAltStreamChannel) domRefs.creatorAltStreamChannel.value = config.lastAltStreamChannel || '';
 
         CONFIG_SCHEMA.forEach(item => {
             if (item.control === 'font') {
@@ -816,8 +817,10 @@ export class CreatorFormRenderer {
         if (includeChannel) {
             const twitch = domRefs.creatorTwitchChannel?.value?.trim();
             const youtube = domRefs.creatorYoutubeTarget?.value?.trim();
+            const altstream = domRefs.creatorAltStreamChannel?.value?.trim();
             if (twitch) config.lastTwitchChannel = twitch;
             if (youtube) config.lastYouTubeTarget = youtube;
+            if (altstream) config.lastAltStreamChannel = altstream;
         }
 
         return config;

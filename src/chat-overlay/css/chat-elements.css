@@ -153,3 +153,74 @@
     -webkit-mask-image: url('../assets/icons/youtube.svg');
     background-color: #FF0000;
 }
+
+.platform-altstream {
+    mask-image: url('../assets/icons/altstream.svg');
+    -webkit-mask-image: url('../assets/icons/altstream.svg');
+    background-color: #f97316;
+}
+
+/* AltStream Role & Supporter Badges */
+.altstream-badge {
+    display: inline-block;
+    padding: 1px 5px;
+    margin-right: 3px;
+    font-size: 0.7em;
+    font-weight: 800;
+    line-height: 1.25;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    border-radius: 3px;
+    vertical-align: middle;
+    color: #fff;
+    background-color: rgba(249, 115, 22, 0.85);
+}
+.altstream-badge:last-child {
+    margin-right: 0;
+}
+.altstream-badge--broadcaster {
+    background-color: #ec4899;
+}
+.altstream-badge--staff {
+    background-color: #2563eb;
+}
+.altstream-badge--moderator {
+    background-color: #059669;
+}
+.altstream-badge--bot {
+    background-color: #7c3aed;
+}
+.altstream-badge--channel-sub {
+    background-color: #f97316;
+}
+.altstream-badge--platform-sub {
+    background-color: #d97706;
+}
+
+/* Reply context & stickers */
+.chat-reply-context {
+    font-size: 0.8em;
+    opacity: 0.78;
+    margin-bottom: 2px;
+    flex-basis: 100%;
+    color: var(--timestamp-color);
+}
+
+.chat-sticker {
+    display: inline-block;
+    max-height: calc(var(--font-size) * 3.5);
+    width: auto;
+    vertical-align: middle;
+    margin: 2px 4px;
+}
+
+.chat-sticker--only {
+    display: block;
+    max-height: calc(var(--font-size) * 5);
+    margin: 4px 0 0;
+}
+
+.highlighted-message {
+    border-left: 3px solid #f97316;
+    padding-left: 6px;
+}

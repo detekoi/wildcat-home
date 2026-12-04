@@ -5,6 +5,7 @@
 
 import { UIHelpers } from './ui-helpers.js';
 import { CONFIG_VERSION } from './config-manager.js';
+import { getStoredBotToken, saveStoredBotToken, isValidBotToken } from './altstream-chat-source.js';
 import { mount, addTheme, getThemes, applyTheme, updateThemeDetails, highlightActiveCard, applyAndScrollToTheme, scrollToThemeCard, loadGoogleFont, availableFonts, availableThemes, currentThemeIndex, getAvailableThemes } from '../theme-carousel.js';
 import { buildThemeFromConfig, isUserPreset, MAX_PRESET_NAME_LENGTH } from './theme-preset-builder.js';
 import { promptForThemeName } from './theme-name-modal.js';
@@ -201,6 +202,7 @@ export class SettingsPanelManager {
                 },
                 lastTwitchChannel: this._chatConnection.getTwitchChannel() || this._dom.twitchChannelInput?.value?.trim() || this._configManager.config.lastTwitchChannel || this._configManager.config.lastChannel,
                 lastYouTubeTarget: this._chatConnection.getYouTubeTarget() || this._dom.youtubeChannelInput?.value?.trim() || this._configManager.config.lastYouTubeTarget,
+                lastAltStreamChannel: this._chatConnection.getAltStreamChannel?.() || this._dom.altstreamChannelInput?.value?.trim() || this._configManager.config.lastAltStreamChannel,
                 showSuperChats: getValue(document.getElementById('show-superchats-toggle'), this._configManager.config.showSuperChats ?? true, false, true),
                 showMembershipEvents: getValue(document.getElementById('show-memberships-toggle'), this._configManager.config.showMembershipEvents ?? true, false, true),
                 showPlatformBadges: getValue(document.getElementById('show-platform-badges-toggle'), this._configManager.config.showPlatformBadges ?? true, false, true),
@@ -244,6 +246,14 @@ export class SettingsPanelManager {
 
             const scene = UIHelpers.getUrlParameter('scene') || 'default';
             this._configManager.saveConfig(scene);
+
+            // Save any pending AltStream bot token ONLY to local browser storage (never into config/Firestore)
+            const pendingToken = this._dom.altstreamTokenInput?.value?.trim();
+            if (pendingToken && isValidBotToken(pendingToken)) {
+                saveStoredBotToken(scene, pendingToken);
+                this._dom.altstreamTokenInput.value = '';
+                this._dom.altstreamTokenInput.placeholder = 'Saved in this browser';
+            }
 
             if (this._sceneSyncManager) {
                 if (!this._sceneSyncManager.syncToken) {
@@ -372,7 +382,7 @@ export class SettingsPanelManager {
             overrideUsernameColorsInput, fontSizeSlider,
             fontSizeValue, chatWidthInput, chatWidthValue, chatHeightInput, chatHeightValue,
             maxMessagesInput, showTimestampsInput, borderRadiusPresets, boxShadowPresets,
-            textShadowPresets, fontWeightPresets, twitchChannelInput, youtubeChannelInput, twitchChannelForm, youtubeChannelForm, twitchDisconnectBtn, youtubeDisconnectBtn,
+            textShadowPresets, fontWeightPresets, twitchChannelInput, youtubeChannelInput, altstreamChannelInput, altstreamTokenInput, twitchChannelForm, youtubeChannelForm, altstreamChannelForm, twitchDisconnectBtn, youtubeDisconnectBtn, altstreamDisconnectBtn,
             showBadgesToggle, enlargeSingleEmotesToggle } = this._dom;
 
         if (!configPanel) return;
@@ -446,12 +456,20 @@ export class SettingsPanelManager {
 
         if (twitchChannelInput) twitchChannelInput.value = this._configManager.config.lastTwitchChannel || this._configManager.config.lastChannel || '';
         if (youtubeChannelInput) youtubeChannelInput.value = this._configManager.config.lastYouTubeTarget || '';
+        if (altstreamChannelInput) altstreamChannelInput.value = this._configManager.config.lastAltStreamChannel || '';
+        if (altstreamTokenInput) {
+            const scene = UIHelpers.getUrlParameter('scene') || 'default';
+            altstreamTokenInput.value = '';
+            altstreamTokenInput.placeholder = getStoredBotToken(scene) ? 'Saved in this browser' : 'as_bot_...';
+        }
 
         const isTwitchConnected = this._chatConnection.isTwitchConnected();
         const isYouTubeConnected = this._chatConnection.isYouTubeConnected();
+        const isAltStreamConnected = this._chatConnection.isAltStreamConnected?.() ?? false;
 
         if (twitchChannelForm) twitchChannelForm.style.display = isTwitchConnected ? 'none' : 'flex';
         if (youtubeChannelForm) youtubeChannelForm.style.display = isYouTubeConnected ? 'none' : 'flex';
+        if (altstreamChannelForm) altstreamChannelForm.style.display = isAltStreamConnected ? 'none' : 'flex';
 
         if (twitchDisconnectBtn) {
             twitchDisconnectBtn.style.display = isTwitchConnected ? 'block' : 'none';
@@ -460,6 +478,10 @@ export class SettingsPanelManager {
         if (youtubeDisconnectBtn) {
             youtubeDisconnectBtn.style.display = isYouTubeConnected ? 'block' : 'none';
             if (isYouTubeConnected) youtubeDisconnectBtn.textContent = `Disconnect from ${this._chatConnection.getYouTubeTarget() || this._configManager.config.lastYouTubeTarget}`;
+        }
+        if (altstreamDisconnectBtn) {
+            altstreamDisconnectBtn.style.display = isAltStreamConnected ? 'block' : 'none';
+            if (isAltStreamConnected) altstreamDisconnectBtn.textContent = `Disconnect from ${this._chatConnection.getAltStreamChannel?.() || this._configManager.config.lastAltStreamChannel}`;
         }
 
         const currentMode = this._configManager.config.chatMode || 'window';
