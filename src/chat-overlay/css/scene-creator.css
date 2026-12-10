@@ -821,7 +821,13 @@
 .wch-save .wc-btn { width: 100%; }
 
 .wc-btn.btn-dirty {
-    background: color-mix(in oklab, var(--wc-accent) 88%, black);
+    background: var(--wc-accent);
+    color: var(--wc-on-accent);
+}
+
+.wc-btn.btn-dirty:hover,
+.wc-btn.btn-dirty:focus-visible {
+    color: var(--wc-on-accent);
 }
 
 .wc-btn .unsaved-badge { color: inherit; opacity: 0.85; }

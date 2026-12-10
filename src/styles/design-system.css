@@ -56,74 +56,49 @@
        stat strip, tabs and settings shell all inset their content by it. */
     --wc-gutter: 24px;
 
-    /* Surfaces — light fallback + light-dark() */
+    /* Surfaces — light. The dark values are in the @supports block below */
     --wc-bg: oklch(0.972 0.003 300);
-    --wc-bg: light-dark(oklch(0.972 0.003 300), oklch(0.170 0.004 300));
     --wc-surface-1: oklch(1 0 0);
-    --wc-surface-1: light-dark(oklch(1 0 0), oklch(0.214 0.005 300));
     --wc-surface-2: oklch(0.955 0.004 300);
-    --wc-surface-2: light-dark(oklch(0.955 0.004 300), oklch(0.254 0.006 300));
     --wc-field: oklch(0.985 0.002 300);
-    --wc-field: light-dark(oklch(0.985 0.002 300), oklch(0.190 0.004 300));
     --wc-border: oklch(0.858 0.008 300);
-    --wc-border: light-dark(oklch(0.858 0.008 300), oklch(0.324 0.008 300));
     --wc-hairline: oklch(0.918 0.005 300);
-    --wc-hairline: light-dark(oklch(0.918 0.005 300), oklch(0.278 0.007 300));
     --wc-border-strong: oklch(0.636 0.008 300);
-    --wc-border-strong: light-dark(oklch(0.636 0.008 300), oklch(0.531 0.008 300));
     --wc-track: oklch(0.880 0.006 300);
-    --wc-track: light-dark(oklch(0.880 0.006 300), oklch(0.324 0.008 300));
 
-    /* Text and accent — light fallback + light-dark() */
+    /* Text and accent — light. The dark values are in the @supports block below */
     --wc-text-1: oklch(0.205 0.006 300);
-    --wc-text-1: light-dark(oklch(0.205 0.006 300), oklch(0.940 0.004 300));
     --wc-text-2: oklch(0.430 0.008 300);
-    --wc-text-2: light-dark(oklch(0.430 0.008 300), oklch(0.720 0.006 300));
     --wc-text-3: oklch(0.537 0.010 300);
-    --wc-text-3: light-dark(oklch(0.537 0.010 300), oklch(0.630 0.007 300));
     --wc-accent: oklch(0.480 0.130 300);
-    --wc-accent: light-dark(oklch(0.480 0.130 300), oklch(0.665 0.105 300));
     --wc-accent-dim: oklch(0.760 0.070 300);
-    --wc-accent-dim: light-dark(oklch(0.760 0.070 300), oklch(0.430 0.062 300));
     --wc-accent-soft: color-mix(in oklab, var(--wc-accent-dim) 55%, transparent);
     --wc-on-accent: oklch(0.995 0.002 300);
-    --wc-on-accent: light-dark(oklch(0.995 0.002 300), oklch(0.170 0.004 300));
     --wc-ghost-shadow: oklch(0.780 0.010 300);
-    --wc-ghost-shadow: light-dark(oklch(0.780 0.010 300), oklch(0.470 0.008 300));
     --wc-ghost-soft: color-mix(in oklab, var(--wc-ghost-shadow) 55%, transparent);
 
     /* AltStream brand — the orange, the dark brown and the peach of the
-       AltStream fox logo. The orange is the same in both themes. The brown
-       text on it gives 4.9:1, where white gives 3.4:1. */
-    --wc-altstream: #fd4904;
+       AltStream fox logo. Outlined buttons use --wc-altstream for border and
+       text: #c43800 in light (5.37:1 on surface-1, 4.95:1 on bg) and #fd4904
+       in dark (5.13:1 on surface-1, 5.59:1 on bg), clearing AA. */
+    --wc-altstream: #c43800;
     --wc-on-altstream: #2a1b05;
     --wc-altstream-dim: #ffdbb8;
-    --wc-altstream-dim: light-dark(#ffdbb8, #8f2a02);
     --wc-altstream-soft: color-mix(in oklab, var(--wc-altstream-dim) 55%, transparent);
 
-    /* Status — light fallback + light-dark() */
+    /* Status — light. The dark values are in the @supports block below */
     --wc-ok: oklch(0.520 0.110 155);
-    --wc-ok: light-dark(oklch(0.520 0.110 155), oklch(0.720 0.090 155));
     --wc-danger: oklch(0.520 0.150 25);
-    --wc-danger: light-dark(oklch(0.520 0.150 25), oklch(0.660 0.115 25));
     --wc-warning: oklch(0.520 0.130 65);
-    --wc-warning: light-dark(oklch(0.520 0.130 65), oklch(0.800 0.150 80));
     /* Text on a status-coloured surface (.text-bg-*). White clears AA on every
        light-theme status colour (5.2:1+); black does on the dark-theme ones (6.4:1+). */
     --wc-on-status: #fff;
-    --wc-on-status: light-dark(#fff, #000);
     --wc-danger-border: oklch(0.830 0.060 25);
-    --wc-danger-border: light-dark(oklch(0.830 0.060 25), oklch(0.400 0.070 25));
     --wc-danger-bg: oklch(0.960 0.020 25);
-    --wc-danger-bg: light-dark(oklch(0.960 0.020 25), oklch(0.260 0.040 25));
     --wc-danger-soft: color-mix(in oklab, var(--wc-danger-border) 55%, transparent);
 
     /* Login video dim */
     --wc-overlay: color-mix(in oklab, oklch(0.995 0.002 300) 84%, transparent);
-    --wc-overlay: light-dark(
-        color-mix(in oklab, oklch(0.995 0.002 300) 84%, transparent),
-        color-mix(in oklab, oklch(0.170 0.004 300) 88%, transparent)
-    );
 
     /* Toggle knob */
     --wc-knob-off: var(--wc-text-3);
@@ -169,6 +144,44 @@
     --color-accent-grey: var(--wc-text-3);
 }
 
+/* The two-theme values. They are not in the :root block above, because a
+   custom property is not checked when it is parsed: a browser without
+   light-dark() keeps the declaration, and each var() that reads it is then
+   invalid. In such a browser the light values above stay, and
+   [data-theme="dark"] below sets the dark ones. This block must come before
+   [data-theme="dark"], which has the same specificity. */
+@supports (color: light-dark(#000, #fff)) {
+    :root {
+        --wc-bg: light-dark(oklch(0.972 0.003 300), oklch(0.170 0.004 300));
+        --wc-surface-1: light-dark(oklch(1 0 0), oklch(0.214 0.005 300));
+        --wc-surface-2: light-dark(oklch(0.955 0.004 300), oklch(0.254 0.006 300));
+        --wc-field: light-dark(oklch(0.985 0.002 300), oklch(0.190 0.004 300));
+        --wc-border: light-dark(oklch(0.858 0.008 300), oklch(0.324 0.008 300));
+        --wc-hairline: light-dark(oklch(0.918 0.005 300), oklch(0.278 0.007 300));
+        --wc-border-strong: light-dark(oklch(0.636 0.008 300), oklch(0.531 0.008 300));
+        --wc-track: light-dark(oklch(0.880 0.006 300), oklch(0.324 0.008 300));
+        --wc-text-1: light-dark(oklch(0.205 0.006 300), oklch(0.940 0.004 300));
+        --wc-text-2: light-dark(oklch(0.430 0.008 300), oklch(0.720 0.006 300));
+        --wc-text-3: light-dark(oklch(0.537 0.010 300), oklch(0.630 0.007 300));
+        --wc-accent: light-dark(oklch(0.480 0.130 300), oklch(0.665 0.105 300));
+        --wc-accent-dim: light-dark(oklch(0.760 0.070 300), oklch(0.430 0.062 300));
+        --wc-on-accent: light-dark(oklch(0.995 0.002 300), oklch(0.170 0.004 300));
+        --wc-ghost-shadow: light-dark(oklch(0.780 0.010 300), oklch(0.470 0.008 300));
+        --wc-altstream: light-dark(#c43800, #fd4904);
+        --wc-altstream-dim: light-dark(#ffdbb8, #8f2a02);
+        --wc-ok: light-dark(oklch(0.520 0.110 155), oklch(0.720 0.090 155));
+        --wc-danger: light-dark(oklch(0.520 0.150 25), oklch(0.660 0.115 25));
+        --wc-warning: light-dark(oklch(0.520 0.130 65), oklch(0.800 0.150 80));
+        --wc-on-status: light-dark(#fff, #000);
+        --wc-danger-border: light-dark(oklch(0.830 0.060 25), oklch(0.400 0.070 25));
+        --wc-danger-bg: light-dark(oklch(0.960 0.020 25), oklch(0.260 0.040 25));
+        --wc-overlay: light-dark(
+            color-mix(in oklab, oklch(0.995 0.002 300) 84%, transparent),
+            color-mix(in oklab, oklch(0.170 0.004 300) 88%, transparent)
+        );
+    }
+}
+
 [data-theme="light"] {
     color-scheme: light;
 }
@@ -196,6 +209,7 @@
     --wc-on-accent: oklch(0.170 0.004 300);
     --wc-ghost-shadow: oklch(0.470 0.008 300);
     --wc-ghost-soft: color-mix(in oklab, oklch(0.470 0.008 300) 55%, transparent);
+    --wc-altstream: #fd4904;
     --wc-altstream-dim: #8f2a02;
     --wc-altstream-soft: color-mix(in oklab, #8f2a02 55%, transparent);
 
@@ -649,8 +663,8 @@ a[target="_blank"].no-arrow::after {
     text-transform: uppercase;
     text-decoration: none;
     cursor: pointer;
-    background: var(--wc-accent);
-    color: var(--wc-on-accent);
+    background: transparent;
+    color: var(--wc-accent);
     border: 2px solid var(--wc-accent);
     box-shadow: 4px 4px 0 var(--wc-accent-dim);
     transition: transform 0.15s ease, box-shadow 0.15s ease;
@@ -658,7 +672,7 @@ a[target="_blank"].no-arrow::after {
 
 .wc-btn:hover,
 .wc-btn:focus-visible {
-    color: var(--wc-on-accent);
+    color: var(--wc-accent);
     text-decoration: none;
     transform: translate(-2px, -2px);
     box-shadow: 6px 6px 1px var(--wc-accent-soft);
@@ -693,15 +707,15 @@ a[target="_blank"].no-arrow::after {
 
 /* Sign in with AltStream — the brand colour of the other platform. */
 .wc-btn--altstream {
-    background: var(--wc-altstream);
-    color: var(--wc-on-altstream);
+    background: transparent;
+    color: var(--wc-altstream);
     border-color: var(--wc-altstream);
     box-shadow: 4px 4px 0 var(--wc-altstream-dim);
 }
 
 .wc-btn--altstream:hover,
 .wc-btn--altstream:focus-visible {
-    color: var(--wc-on-altstream);
+    color: var(--wc-altstream);
     box-shadow: 6px 6px 1px var(--wc-altstream-soft);
 }
 
