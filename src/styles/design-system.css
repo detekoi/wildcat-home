@@ -93,9 +93,11 @@
     --wc-ghost-soft: color-mix(in oklab, var(--wc-ghost-shadow) 55%, transparent);
 
     /* AltStream brand — the orange, the dark brown and the peach of the
-       AltStream fox logo. The orange is the same in both themes. The brown
-       text on it gives 4.9:1, where white gives 3.4:1. */
-    --wc-altstream: #fd4904;
+       AltStream fox logo. Outlined buttons use --wc-altstream for border and
+       text: #c43800 in light (5.37:1 on surface-1, 4.95:1 on bg) and #fd4904
+       in dark (5.13:1 on surface-1, 5.59:1 on bg), clearing AA. */
+    --wc-altstream: #c43800;
+    --wc-altstream: light-dark(#c43800, #fd4904);
     --wc-on-altstream: #2a1b05;
     --wc-altstream-dim: #ffdbb8;
     --wc-altstream-dim: light-dark(#ffdbb8, #8f2a02);
@@ -196,6 +198,7 @@
     --wc-on-accent: oklch(0.170 0.004 300);
     --wc-ghost-shadow: oklch(0.470 0.008 300);
     --wc-ghost-soft: color-mix(in oklab, oklch(0.470 0.008 300) 55%, transparent);
+    --wc-altstream: #fd4904;
     --wc-altstream-dim: #8f2a02;
     --wc-altstream-soft: color-mix(in oklab, #8f2a02 55%, transparent);
 
@@ -649,8 +652,8 @@ a[target="_blank"].no-arrow::after {
     text-transform: uppercase;
     text-decoration: none;
     cursor: pointer;
-    background: var(--wc-accent);
-    color: var(--wc-on-accent);
+    background: transparent;
+    color: var(--wc-accent);
     border: 2px solid var(--wc-accent);
     box-shadow: 4px 4px 0 var(--wc-accent-dim);
     transition: transform 0.15s ease, box-shadow 0.15s ease;
@@ -658,7 +661,7 @@ a[target="_blank"].no-arrow::after {
 
 .wc-btn:hover,
 .wc-btn:focus-visible {
-    color: var(--wc-on-accent);
+    color: var(--wc-accent);
     text-decoration: none;
     transform: translate(-2px, -2px);
     box-shadow: 6px 6px 1px var(--wc-accent-soft);
@@ -693,15 +696,15 @@ a[target="_blank"].no-arrow::after {
 
 /* Sign in with AltStream — the brand colour of the other platform. */
 .wc-btn--altstream {
-    background: var(--wc-altstream);
-    color: var(--wc-on-altstream);
+    background: transparent;
+    color: var(--wc-altstream);
     border-color: var(--wc-altstream);
     box-shadow: 4px 4px 0 var(--wc-altstream-dim);
 }
 
 .wc-btn--altstream:hover,
 .wc-btn--altstream:focus-visible {
-    color: var(--wc-on-altstream);
+    color: var(--wc-altstream);
     box-shadow: 6px 6px 1px var(--wc-altstream-soft);
 }
 
