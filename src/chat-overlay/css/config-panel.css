@@ -503,6 +503,16 @@ button:hover {
     margin-top: 10px;
 }
 
+#theme-generation-error {
+    color: #f87171;
+    font-size: 0.85em;
+    margin-top: 6px;
+}
+
+#theme-generation-error:empty {
+    display: none;
+}
+
 #generated-theme-name {
     font-weight: bold;
     color: var(--primary-color);

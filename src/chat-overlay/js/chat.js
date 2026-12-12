@@ -178,10 +178,11 @@ import { bindSettingsEvents } from "./modules/chat-event-bindings.js";
         });
 
         // --- GLOBAL BRIDGES ---
-        // theme-carousel.js and theme-generator.js are non-module scripts
-        // that call these via window.*
+        // theme-carousel.js and theme-generator.js have no reference to the
+        // managers that this function creates, so they call these via window.*
         window.applyTheme = (themeName) => themeManager.applyTheme(themeName);
         window.updateThemePreview = () => themeManager.updateThemePreview();
+        window.addSystemMessage = (message) => chatRenderer.addSystemMessage(message);
 
         // --- CHAT MODE SWITCHING ---
 
@@ -453,18 +454,16 @@ import { bindSettingsEvents } from "./modules/chat-event-bindings.js";
         }
 
         // Event listeners for theme changes
-        document.addEventListener('theme-changed', () => themeManager.updateThemePreview());
-        document.addEventListener('theme-carousel-ready', () => themeManager.updateThemePreview());
         document.addEventListener('theme-generated-and-added', (event) => {
             if (!(event.detail && event.detail.themeValue)) {
                 console.warn("[Event Listener] Received theme-generated-and-added event without valid themeValue.");
                 return;
             }
+            // A generated theme behaves the same as a theme that the user
+            // selects in the carousel. Save keeps it and Cancel reverts it.
+            // Do not save the configuration here: a save writes all unsaved
+            // panel changes to localStorage, and Cancel cannot discard them.
             themeManager.applyTheme(event.detail.themeValue);
-            
-            // Auto-save the config when a new theme is generated so the selection persists on reload
-            const sceneName = UIHelpers.getUrlParameter('scene') || 'default';
-            configManager.saveConfig(sceneName);
         });
 
         themeManager.updateColorPreviews();

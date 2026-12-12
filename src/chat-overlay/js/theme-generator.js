@@ -1,5 +1,6 @@
-import { addTheme, getThemes, availableThemes, currentThemeIndex, setCurrentThemeIndex, updateThemeDetails, scrollToThemeCard } from './theme-carousel.js';
+import { addTheme, getThemes, availableThemes, currentThemeIndex, setCurrentThemeIndex, updateThemeDetails, scrollToThemeCard, onCarouselReady } from './theme-carousel.js';
 import { getProxyBaseUrl } from './modules/scene-sync-manager.js';
+import { UIHelpers } from './modules/ui-helpers.js';
 
 
 /**
@@ -17,15 +18,29 @@ import { getProxyBaseUrl } from './modules/scene-sync-manager.js';
     const generatedThemeName = document.getElementById('generated-theme-name');
     const loadingStatus = document.getElementById('loading-status');
     const generateImageCheckbox = document.getElementById('generate-bg-image');
+    const generationError = document.getElementById('theme-generation-error');
 
     // Constants
-    const MAX_RETRIES = 3;
+    const MAX_RETRIES = 3; // Failed requests before the generator stops
     const INITIAL_DELAY = 1000; // ms
+    const MAX_DELAY = 8000; // ms
+
+    // The proxy asks for a retry while the attempt number is below its
+    // MAX_RETRY_ATTEMPTS (3). At attempt 3 it stops the retries. If only the
+    // background image is missing, it then returns a color-only theme. If it
+    // has no theme data at attempt 3, it returns an error, and that error
+    // counts as a failed request here. The client must send attempts 0 to 3.
+    const PROXY_FINAL_ATTEMPT = 3;
 
     const PROXY_API_URL = `${getProxyBaseUrl()}/generate-theme`;
 
-    // --- Wait for theme carousel to be ready --- 
-    document.addEventListener('theme-carousel-ready', initializeGenerator);
+    // True from the start of a generation until the panel shows the result.
+    let isGenerating = false;
+
+    // --- Wait for theme carousel to be ready ---
+    // The ready event usually fires before this module runs, so a plain
+    // event listener here never ran. onCarouselReady() handles both orders.
+    onCarouselReady(initializeGenerator);
 
     function initializeGenerator() {
         console.log("Theme Generator Initializing (after carousel ready)...");
@@ -42,164 +57,105 @@ import { getProxyBaseUrl } from './modules/scene-sync-manager.js';
             console.log('[theme-generator] Cloned generate button to remove old listeners.');
             // --- End Force Re-attachment ---
 
-            generateThemeBtn.addEventListener('click', () => {
-                console.log('[theme-generator] Generate Theme button clicked. Checking prompt...'); // Log listener firing
-                if (themePromptInput) {
-                    const prompt = themePromptInput.value.trim();
-                    if (prompt) {
-                        console.log('[theme-generator] Prompt found. Calling generateThemeWithRetry...');
-                        generateThemeWithRetry(prompt);
-                    } else {
-                        alert('Please enter a game or vibe for the theme.');
-                    }
-                }
-            });
+            generateThemeBtn.addEventListener('click', startGenerationFromPrompt);
         }
 
         if (themePromptInput) {
             themePromptInput.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') {
-                    const prompt = themePromptInput.value.trim();
-                    if (prompt) {
-                        generateThemeWithRetry(prompt);
-                    } else {
-                        alert('Please enter a game or vibe for the theme.');
-                    }
-                }
+                if (e.key === 'Enter') startGenerationFromPrompt();
             });
         }
         console.log("Theme Generator Initialized and listeners attached.");
     }
 
     /**
-     * Initiates theme generation with retry logic.
+     * Shows an error in the panel. The generator does not use alert(),
+     * because an OBS browser source does not show it.
+     * @param {string} message - The text to show. An empty string hides the error.
+     */
+    function showGenerationError(message) {
+        if (generationError) generationError.textContent = message;
+    }
+
+    /**
+     * Sends a message to the chat area through the bridge that chat.js adds.
+     * @param {string} message
+     */
+    function reportToChat(message) {
+        if (typeof window.addSystemMessage === 'function') {
+            window.addSystemMessage(message);
+        }
+    }
+
+    /**
+     * Starts a generation from the text in the prompt field. The button and
+     * the Enter key both call this function.
+     */
+    function startGenerationFromPrompt() {
+        if (!themePromptInput || isGenerating) return;
+        const prompt = themePromptInput.value.trim();
+        if (prompt) {
+            generateThemeWithRetry(prompt);
+        } else {
+            showGenerationError('Enter a game or a vibe for the theme.');
+        }
+    }
+
+    /**
+     * Generates a theme for the configuration panel and shows the progress.
      * @param {string} prompt - The user's prompt for the theme.
      */
     async function generateThemeWithRetry(prompt) {
-        console.log(`Attempting to generate theme via proxy for prompt: \"${prompt}\"`);
+        if (isGenerating) return;
         if (!themeLoadingIndicator || !generateThemeBtn || !loadingStatus || !generateImageCheckbox) {
             console.error('Required UI elements for loading state not found.');
             return;
         }
 
-        // Get checkbox state
-        const generateImage = generateImageCheckbox.checked;
-        console.log(`[theme-generator] Generate background image checkbox checked: ${generateImage}`);
-
-        // Show loading indicator, hide tooltip
+        isGenerating = true;
+        showGenerationError('');
         themeLoadingIndicator.style.display = 'flex';
-        generatedThemeResult.style.display = 'none';
+        if (generatedThemeResult) generatedThemeResult.style.display = 'none';
         generateThemeBtn.disabled = true;
         loadingStatus.textContent = 'Generating...';
 
-        let currentAttempt = 1;
-        let delay = INITIAL_DELAY;
-        let previousThemeData = null; // Store potential intermediate theme data
+        const finish = () => {
+            themeLoadingIndicator.style.display = 'none';
+            generateThemeBtn.disabled = false;
+            isGenerating = false;
+        };
 
-        while (currentAttempt <= MAX_RETRIES) {
-            try {
-                // Call proxy with checkbox state
-                const proxyResponse = await generateThemeViaProxy(prompt, generateImage, currentAttempt - 1, previousThemeData);
+        try {
+            const { themeData, compressedImage, imageCompressionFailed } = await generateThemeApi({
+                prompt,
+                generateImage: generateImageCheckbox.checked,
+                onStatusUpdate: (message) => { loadingStatus.textContent = message; }
+            });
 
-                // Check for retry instruction from proxy
-                if (proxyResponse.retry) {
-                    console.log(`Proxy requested retry (Attempt ${currentAttempt}). Message: ${proxyResponse.message}`);
-                    loadingStatus.textContent = proxyResponse.message || 'Generating...';
-
-                    // Process intermediate theme data if provided
-                    if (proxyResponse.themeData && proxyResponse.includesThemeData) {
-                        console.log("Processing intermediate theme data while retrying...");
-                        // Don't compress image here, as we're retrying for one
-                        processAndAddTheme(proxyResponse.themeData, null); // Add intermediate theme without image
-                        previousThemeData = proxyResponse.themeData; // Store for next request
-                    } else {
-                        // If no theme data came back with retry, keep any previous data
-                        previousThemeData = previousThemeData;
-                    }
-
-                    // Wait and check retry limit
-                    if (currentAttempt < MAX_RETRIES) {
-                        await new Promise(resolve => setTimeout(resolve, delay));
-                        delay *= 2;
-                        currentAttempt++;
-                        continue; // Go to next iteration of the loop
-                    } else {
-                        // Max retries reached even with proxy retry requests
-                        throw new Error("Max retries reached after proxy requested further attempts.");
-                    }
-                }
-
-                // If not retrying, process the final successful response
-                const { themeData, backgroundImage } = proxyResponse;
-                console.log('[theme-generator] Theme generation via proxy successful on attempt', currentAttempt);
-                console.log('[theme-generator] Received themeData:', JSON.stringify(themeData));
-                console.log(`[theme-generator] Received backgroundImage? ${!!backgroundImage}`);
-
-                // Compress image if present
-                let finalBackgroundImageDataUrl = null;
-                if (backgroundImage && backgroundImage.inlineData && backgroundImage.inlineData.data) {
-                    loadingStatus.textContent = 'Compressing image...';
-
-                    // Ensure clean base64 data
-                    const cleanBase64 = backgroundImage.inlineData.data.replace(/[\r\n\s]+/g, '');
-                    const mimeType = backgroundImage.inlineData.mimeType || 'image/png';
-                    const backgroundImageDataUrl = `data:${mimeType};base64,${cleanBase64}`;
-
-                    try {
-                        finalBackgroundImageDataUrl = await compressImageToBase64JPEG(backgroundImageDataUrl, 0.85); // Use 85% quality
-                        console.log('Image compression successful.');
-                    } catch (compressionError) {
-                        console.error('Image compression failed:', compressionError);
-                        // Proceed without the image if compression fails
-                        finalBackgroundImageDataUrl = null;
-                        if (typeof addSystemMessage === 'function') {
-                            addSystemMessage('⚠️ Warning: Background image compression failed.');
-                        }
-                    }
-                }
-
-                // Process and add the theme to the carousel
-                processAndAddTheme(themeData, finalBackgroundImageDataUrl);
-
-                // Update UI on success
-                loadingStatus.textContent = 'Done!';
-                setTimeout(() => {
-                    console.log('[theme-generator] Entering setTimeout callback for UI update.');
-                    themeLoadingIndicator.style.display = 'none';
-                    generateThemeBtn.disabled = false;
-                    if (generatedThemeName) {
-                        generatedThemeName.textContent = themeData.theme_name || 'Generated Theme';
-                        generatedThemeResult.style.display = 'block';
-                    }
-
-                    // Optionally clear prompt
-                    // themePromptInput.value = '';
-                }, 1000); // Show "Done!" for a second
-
-                return; // Exit loop on success
-
-            } catch (error) {
-                console.error(`Theme generation attempt ${currentAttempt} failed:`, error);
-
-                if (currentAttempt < MAX_RETRIES) {
-                    loadingStatus.textContent = 'Retrying...';
-                    console.log(`Waiting ${delay / 1000}s before retrying...`);
-                    await new Promise(resolve => setTimeout(resolve, delay));
-                    delay *= 2; // Exponential backoff
-                } else {
-                    // Max retries reached, show error
-                    loadingStatus.textContent = 'Failed to generate theme.';
-                    alert(`Error generating theme: ${error.message || 'Unknown error'}`);
-                    console.error(`Max retries (${MAX_RETRIES}) reached. Theme generation failed.`, error);
-                    themeLoadingIndicator.style.display = 'none';
-                    generateThemeBtn.disabled = false;
-                    if (typeof addSystemMessage === 'function') {
-                        addSystemMessage(`❌ Error generating theme: ${error.message || 'Unknown error.'}`);
-                    }
-                    return; // Exit loop after max retries
-                }
+            if (imageCompressionFailed) {
+                reportToChat('⚠️ Warning: Background image compression failed.');
             }
-            currentAttempt++; // Increment attempt counter for the next loop iteration
+
+            // processAndAddTheme() returns null if it cannot add the theme.
+            const addedTheme = processAndAddTheme(themeData, compressedImage, { recordActive: true });
+            if (!addedTheme) {
+                throw new Error('The theme was not added to your collection.');
+            }
+
+            loadingStatus.textContent = 'Done!';
+            setTimeout(() => {
+                finish();
+                if (generatedThemeName && generatedThemeResult) {
+                    generatedThemeName.textContent = addedTheme.name || 'Generated Theme';
+                    generatedThemeResult.style.display = 'block';
+                }
+            }, 1000); // Show "Done!" for a second
+        } catch (error) {
+            console.error('Theme generation failed:', error);
+            finish();
+            const details = error && error.message ? error.message : 'Unknown error.';
+            showGenerationError(`The theme generation failed. ${details}`);
+            reportToChat(`❌ Error generating theme: ${details}`);
         }
     }
 
@@ -368,24 +324,26 @@ import { getProxyBaseUrl } from './modules/scene-sync-manager.js';
      * Processes the generated theme data and adds it to the carousel.
      * @param {Object} themeData - The theme properties generated by the AI.
      * @param {string | null} compressedImageDataUrl - The compressed background image data URL, or null.
+     * @param {Object} [options]
+     * @param {boolean} [options.recordActive=false] - Record the theme as the
+     *   active theme in the cloud library after the library stored it. Other
+     *   pages on the same library then switch to it. The configuration panel
+     *   sets this option. The scene creator does not, because it applies the
+     *   theme to its own form only.
+     * @returns {Object | null} The theme that the carousel added, or null if
+     *   an error occurred.
+     *
+     * Dispatches `theme-generated-and-added` (detail: `{ themeValue }`) on the
+     * document, which chat.js uses to apply the theme, and then
+     * `theme-data-processed` (detail: `{ theme }`).
      */
-    function processAndAddTheme(themeData, compressedImageDataUrl) {
+    function processAndAddTheme(themeData, compressedImageDataUrl, { recordActive = false } = {}) {
         try {
             console.log(`Processing theme '${themeData.theme_name}' ${compressedImageDataUrl ? 'with' : 'without'} background image`);
 
             // Create unique theme ID
             const propsHash = `${themeData.background_color}-${themeData.border_color}-${themeData.text_color}-${themeData.username_color}`.replace(/[^a-z0-9]/gi, '').substring(0, 8);
             const newThemeValue = `generated-${Date.now()}-${propsHash}-${Math.floor(Math.random() * 1000)}`;
-
-            // Get actual CSS values from preset names using global helpers from chat.js
-            // Ensure these helpers are available globally
-            const borderRadiusValue = typeof window.getBorderRadiusValue === 'function'
-                ? window.getBorderRadiusValue(themeData.border_radius)
-                : (themeData.border_radius || "8px"); // Fallback
-
-            const boxShadowValue = typeof window.getBoxShadowValue === 'function'
-                ? window.getBoxShadowValue(themeData.box_shadow)
-                : (themeData.box_shadow || "rgba(99, 99, 99, 0.2) 0px 2px 8px 0px"); // Fallback
 
             // Check for existing themes with same name to add variant number
             const existingThemes = getThemes();
@@ -416,9 +374,9 @@ import { getProxyBaseUrl } from './modules/scene-sync-manager.js';
                 textColor: themeData.text_color,
                 usernameColor: themeData.username_color,
                 borderRadius: themeData.border_radius || 'Subtle',        // Preset name from proxy
-                borderRadiusValue: themeData.border_radius_value || window.getBorderRadiusValue(themeData.border_radius || 'Subtle'), // CSS value from proxy (or fallback)
+                borderRadiusValue: themeData.border_radius_value || UIHelpers.getBorderRadiusValue(themeData.border_radius || 'Subtle'), // CSS value from proxy (or fallback)
                 boxShadow: themeData.box_shadow || 'Soft',              // Preset name from proxy
-                boxShadowValue: themeData.box_shadow_value || window.getBoxShadowValue(themeData.box_shadow || 'Soft'),      // CSS value from proxy (or fallback)
+                boxShadowValue: themeData.box_shadow_value || UIHelpers.getBoxShadowValue(themeData.box_shadow || 'Soft'),      // CSS value from proxy (or fallback)
                 // Lowercased to match the config-schema preset slugs ('none'…'glow')
                 textShadow: typeof themeData.text_shadow === 'string' ? themeData.text_shadow.toLowerCase() : undefined,
                 timestampColor: themeData.timestamp_color || undefined,
@@ -437,7 +395,7 @@ import { getProxyBaseUrl } from './modules/scene-sync-manager.js';
             // Add the theme using the theme carousel's API
             {
                 // Let the carousel handle its internal logic (like localStorage)
-                const addedTheme = addTheme(theme);
+                const addedTheme = addTheme(theme, { recordActive });
                 console.log("Theme added to carousel internal state:", addedTheme.name);
 
                 // Dispatch an event for chat.js to handle theme application and display update
@@ -482,70 +440,90 @@ import { getProxyBaseUrl } from './modules/scene-sync-manager.js';
 
         } catch (error) {
             console.error('Error processing theme:', error);
-            if (typeof addSystemMessage === 'function') {
-                addSystemMessage(`❌ Error processing theme: ${error.message || 'Unknown error'}`);
-            }
+            reportToChat(`❌ Error processing theme: ${error.message || 'Unknown error'}`);
             return null;
         }
     }
 
-    // Expose reusable utilities on window object for use by Scene Creator and other components
-    
-    
+    /**
+     * Generates a theme through the proxy. The configuration panel and the
+     * scene creator both use this function. It does not add the theme to the
+     * carousel, so one generation adds one theme only.
+     * @param {Object} options
+     * @param {string} options.prompt - The user's prompt for the theme.
+     * @param {boolean} [options.generateImage] - Whether to request a background image.
+     * @param {Function} [options.onStatusUpdate] - Receives progress text.
+     * @returns {Promise<{themeData: Object, compressedImage: string | null, imageCompressionFailed: boolean}>}
+     */
     async function generateThemeApi ({ prompt, generateImage = false, onStatusUpdate = () => { } }) {
-        let currentAttempt = 1;
+        let attempt = 0;   // The attempt number that the proxy receives
+        let failures = 0;  // Requests that failed with an error
         let delay = INITIAL_DELAY;
         let previousThemeData = null;
 
-        while (currentAttempt <= MAX_RETRIES) {
+        const wait = async () => {
+            await new Promise(resolve => setTimeout(resolve, delay));
+            delay = Math.min(delay * 2, MAX_DELAY);
+        };
+
+        onStatusUpdate('Generating...');
+
+        while (true) {
+            let proxyResponse;
             try {
-                onStatusUpdate('Generating...');
-                const proxyResponse = await generateThemeViaProxy(prompt, generateImage, currentAttempt - 1, previousThemeData);
-
-                if (proxyResponse.retry) {
-                    onStatusUpdate(proxyResponse.message || 'Generating...');
-                    if (proxyResponse.themeData && proxyResponse.includesThemeData) {
-                        previousThemeData = proxyResponse.themeData;
-                    }
-                    if (currentAttempt < MAX_RETRIES) {
-                        await new Promise(resolve => setTimeout(resolve, delay));
-                        delay *= 2;
-                        currentAttempt++;
-                        continue;
-                    } else {
-                        throw new Error("Max retries reached after proxy requested further attempts.");
-                    }
-                }
-
-                const { themeData, backgroundImage } = proxyResponse;
-                let finalBackgroundImageDataUrl = null;
-
-                if (backgroundImage && backgroundImage.inlineData && backgroundImage.inlineData.data) {
-                    onStatusUpdate('Compressing background image...');
-                    const cleanBase64 = backgroundImage.inlineData.data.replace(/[\r\n\s]+/g, '');
-                    const mimeType = backgroundImage.inlineData.mimeType || 'image/png';
-                    const backgroundImageDataUrl = `data:${mimeType};base64,${cleanBase64}`;
-
-                    try {
-                        finalBackgroundImageDataUrl = await compressImageToBase64JPEG(backgroundImageDataUrl, 0.85);
-                    } catch (compressionError) {
-                        console.error('Image compression failed:', compressionError);
-                    }
-                }
-
-                return { themeData, compressedImage: finalBackgroundImageDataUrl };
+                proxyResponse = await generateThemeViaProxy(prompt, generateImage, attempt, previousThemeData);
             } catch (error) {
-                if (currentAttempt < MAX_RETRIES) {
-                    onStatusUpdate('Retrying...');
-                    await new Promise(resolve => setTimeout(resolve, delay));
-                    delay *= 2;
-                } else {
+                failures++;
+                console.error(`Theme generation request ${failures} failed:`, error);
+                if (failures >= MAX_RETRIES) {
+                    // The proxy sent theme data with an earlier retry request.
+                    // Use it as a color-only theme.
+                    if (previousThemeData) {
+                        return { themeData: previousThemeData, compressedImage: null, imageCompressionFailed: false };
+                    }
                     throw error;
                 }
+                onStatusUpdate('Retrying...');
+                await wait();
+                continue;
             }
-            currentAttempt++;
+
+            if (proxyResponse.retry) {
+                console.log(`Proxy requested retry (attempt ${attempt}). Message: ${proxyResponse.message}`);
+                if (attempt >= PROXY_FINAL_ATTEMPT) {
+                    throw new Error('The theme service did not return a theme.');
+                }
+                onStatusUpdate(proxyResponse.message || 'Generating...');
+                if (proxyResponse.themeData && proxyResponse.includesThemeData) {
+                    previousThemeData = proxyResponse.themeData;
+                }
+                await wait();
+                attempt++;
+                continue;
+            }
+
+            const { themeData, backgroundImage } = proxyResponse;
+            let compressedImage = null;
+            let imageCompressionFailed = false;
+
+            if (backgroundImage && backgroundImage.inlineData && backgroundImage.inlineData.data) {
+                onStatusUpdate('Compressing background image...');
+                const cleanBase64 = backgroundImage.inlineData.data.replace(/[\r\n\s]+/g, '');
+                const mimeType = backgroundImage.inlineData.mimeType || 'image/png';
+                const backgroundImageDataUrl = `data:${mimeType};base64,${cleanBase64}`;
+
+                try {
+                    compressedImage = await compressImageToBase64JPEG(backgroundImageDataUrl, 0.85);
+                } catch (compressionError) {
+                    // Continue with a color-only theme.
+                    console.error('Image compression failed:', compressionError);
+                    imageCompressionFailed = true;
+                }
+            }
+
+            return { themeData, compressedImage, imageCompressionFailed };
         }
-    };
+    }
 
 
 export { compressImageToBase64JPEG, processAndAddTheme, generateThemeApi };

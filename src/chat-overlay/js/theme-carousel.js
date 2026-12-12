@@ -76,6 +76,12 @@ import { cssImageValue } from './modules/config-guard.js';
         ? crypto.randomUUID()
         : `carousel-${Date.now()}-${Math.random()}`;
     let lastPushedActiveTheme = null; // Value we last pushed, to debounce.
+    // Themes that this page added and that the cloud list does not hold yet,
+    // keyed by theme value. applyGeneratedThemes() keeps them in the carousel.
+    const pendingThemes = new Map();
+    // The remote active theme that the last library update held. An update
+    // applies the remote active theme only if this value changed.
+    let lastRemoteActiveKey;
     let suppressSync = false;          // True while applying a remote theme change.
     let suppressRemoteApply = false;   // When true, remote activeTheme sync only highlights (no onApply).
 
@@ -107,15 +113,14 @@ import { cssImageValue } from './modules/config-guard.js';
     // Fetch updated font list from proxy (independent of DOM/mounting).
     fetchAvailableFonts();
 
-    // Dispatch readiness after all ES module imports in the dependency chain
-    // have finished executing. queueMicrotask() defers until the current
-    // microtask checkpoint — i.e. after every module in the static import
-    // graph has run its top-level code and registered its listeners.
-    // In the pre-ESM IIFE world the event fired synchronously at the end of
-    // DOMContentLoaded init(); with ES modules that would fire before
-    // chat.js / theme-generator.js register their listeners (since static
-    // dependencies execute first).
+    // Readiness. chat.html loads theme-carousel.js, chat.js and
+    // theme-generator.js as three separate module scripts, and this module is
+    // the first one that runs. The event below therefore fires before the
+    // later scripts add their listeners. A module that needs the carousel
+    // must call onCarouselReady(), which also works after the event fired.
+    let carouselReady = false;
     const dispatchReady = () => {
+        carouselReady = true;
         document.dispatchEvent(new CustomEvent('theme-carousel-ready'));
         console.log('Dispatched theme-carousel-ready event');
     };
@@ -123,6 +128,19 @@ import { cssImageValue } from './modules/config-guard.js';
         document.addEventListener('DOMContentLoaded', dispatchReady);
     } else {
         queueMicrotask(dispatchReady);
+    }
+
+    /**
+     * Runs the callback when the carousel is ready. If the carousel is
+     * already ready, the callback runs immediately.
+     * @param {Function} callback
+     */
+    export function onCarouselReady(callback) {
+        if (carouselReady) {
+            callback();
+        } else {
+            document.addEventListener('theme-carousel-ready', () => callback(), { once: true });
+        }
     }
 
     /**
@@ -236,6 +254,8 @@ import { cssImageValue } from './modules/config-guard.js';
         // Reset to the default catalog; generated themes get prepended once the
         // library (cache, then cloud) loads below.
         generatedThemes = [];
+        pendingThemes.clear();
+        lastRemoteActiveKey = undefined;
         availableThemes = DEFAULT_THEMES.slice();
         currentThemeIndex = 0;
 
@@ -369,11 +389,24 @@ import { cssImageValue } from './modules/config-guard.js';
                 // When suppressRemoteApply is set (e.g. the scene creator),
                 // only highlight visually — don't fire onApply, which would
                 // overwrite per-scene form values with the theme's defaults.
-                if (meta && meta.activeTheme && meta.activeThemeUpdatedBy !== myClientId) {
+                //
+                // Only a change of the remote active theme counts. A library
+                // update for a different reason (for example a new theme)
+                // still holds the older selection, and that selection must
+                // not replace a theme that this page applied after it.
+                const remoteActiveKey = meta ? `${meta.activeTheme}|${meta.activeThemeUpdatedBy}` : null;
+                const remoteActiveChanged = remoteActiveKey !== lastRemoteActiveKey;
+                lastRemoteActiveKey = remoteActiveKey;
+
+                if (remoteActiveChanged && meta && meta.activeTheme && meta.activeThemeUpdatedBy !== myClientId) {
                     const currentValue = availableThemes?.[currentThemeIndex]?.value;
                     if (meta.activeTheme !== currentValue) {
                         const idx = availableThemes?.findIndex(t => t.value === meta.activeTheme) ?? -1;
-                        if (idx !== -1) {
+                        if (idx === -1) {
+                            // The theme is not in the list yet. Examine this
+                            // selection again on the next update.
+                            lastRemoteActiveKey = undefined;
+                        } else {
                             console.log(`[ThemeCarousel] Remote active theme change: ${meta.activeTheme}`);
                             if (suppressRemoteApply) {
                                 highlightByValue(meta.activeTheme);
@@ -402,7 +435,11 @@ import { cssImageValue } from './modules/config-guard.js';
         const incoming = (Array.isArray(themes) ? themes : []).map(t => ({ ...t, isGenerated: true }));
         const activeValue = availableThemes?.[currentThemeIndex]?.value;
 
-        generatedThemes = incoming;
+        // Keep the themes that this page added and that the cloud list does
+        // not hold yet. Without this, an update that arrives during the push
+        // removes the new theme from the carousel.
+        incoming.forEach(t => pendingThemes.delete(t.value));
+        generatedThemes = [...pendingThemes.values(), ...incoming];
         availableThemes = [...generatedThemes, ...DEFAULT_THEMES];
 
         if (activeValue) {
@@ -424,9 +461,13 @@ import { cssImageValue } from './modules/config-guard.js';
      * the authoritative copy (e.g. with backgroundImage rewritten to a GCS URL)
      * is reconciled in place once it comes back.
      * @param {Object} theme - The theme object to add
+     * @param {Object} [options]
+     * @param {boolean} [options.recordActive=false] - Record the theme as the
+     *   active theme in the cloud library after the library stored it. Other
+     *   pages on the same library then switch to it.
      * @returns {Object} The added theme object
      */
-    function addThemeToCarousel(theme) {
+    function addThemeToCarousel(theme, { recordActive = false } = {}) {
         console.log(`Adding theme to main carousel: ${theme.name}`);
 
         const existingThemeIndex = generatedThemes.findIndex(t => t.value === theme.value);
@@ -437,6 +478,7 @@ import { cssImageValue } from './modules/config-guard.js';
 
         const themeWithFlag = { ...theme, isGenerated: true };
         generatedThemes.unshift(themeWithFlag);
+        pendingThemes.set(themeWithFlag.value, themeWithFlag);
 
         if (availableThemes && Array.isArray(availableThemes)) {
             // Dedupe strictly by value: values are unique per generation, while
@@ -460,7 +502,7 @@ import { cssImageValue } from './modules/config-guard.js';
         renderCarousel();
         scrollToThemeCard(0);
 
-        pushThemeToCloud(themeWithFlag);
+        pushThemeToCloud(themeWithFlag, { recordActive });
 
         return themeWithFlag;
     }
@@ -472,7 +514,7 @@ import { cssImageValue } from './modules/config-guard.js';
      * both `generatedThemes` and `availableThemes` (which hold the same
      * object reference) pick it up automatically.
      */
-    async function pushThemeToCloud(themeWithFlag) {
+    async function pushThemeToCloud(themeWithFlag, { recordActive = false } = {}) {
         // Captured up front: the Object.assign below overwrites backgroundImage with
         // the server's copy, so comparing after the fact would always look equal.
         const sentImage = themeWithFlag.backgroundImage || null;
@@ -483,6 +525,11 @@ import { cssImageValue } from './modules/config-guard.js';
             if (stored && mountedRoot) {
                 Object.assign(themeWithFlag, stored, { isGenerated: true });
                 renderCarousel();
+            }
+            // Record the active theme only after the library stored the theme,
+            // and only if the user did not select a different theme meanwhile.
+            if (stored && recordActive && availableThemes?.[currentThemeIndex]?.value === themeWithFlag.value) {
+                recordActiveTheme(themeWithFlag.value);
             }
         } catch (e) {
             console.warn('[ThemeCarousel] Failed to push generated theme to cloud library:', e);
@@ -604,6 +651,7 @@ import { cssImageValue } from './modules/config-guard.js';
     async function deleteGeneratedTheme(theme) {
         const id = theme.id || theme.value;
 
+        pendingThemes.delete(theme.value);
         generatedThemes = generatedThemes.filter(t => (t.id || t.value) !== id);
 
         if (availableThemes) {
@@ -843,12 +891,20 @@ import { cssImageValue } from './modules/config-guard.js';
         // the selection via their onSnapshot subscription.
         // Guarded by suppressSync to prevent feedback loops when applying a
         // remote change.
-        if (!suppressSync && theme.value !== lastPushedActiveTheme) {
-            lastPushedActiveTheme = theme.value;
-            getLibraryClient()
-                .then(client => client.setActiveTheme(theme.value, myClientId))
-                .catch(() => {}); // silent — sync is best-effort
-        }
+        if (!suppressSync) recordActiveTheme(theme.value);
+    }
+
+    /**
+     * Records a theme as the active theme in the cloud library. Other pages
+     * on the same library receive the selection. The push is fire-and-forget.
+     * @param {string} themeValue - The value of the theme.
+     */
+    function recordActiveTheme(themeValue) {
+        if (!themeValue || themeValue === lastPushedActiveTheme) return;
+        lastPushedActiveTheme = themeValue;
+        getLibraryClient()
+            .then(client => client.setActiveTheme(themeValue, myClientId))
+            .catch(() => {}); // silent — sync is best-effort
     }
 
     /**
@@ -980,4 +1036,4 @@ import { cssImageValue } from './modules/config-guard.js';
     }
 
 
-export { mount, addThemeToCarousel as addTheme, addThemeToCarousel, updateThemeDetails, highlightActiveCard, applyAndScrollToTheme, scrollToThemeCard, loadGoogleFont, applyThemeFromCarousel as applyTheme, applyThemeFromCarousel };
+export { mount, recordActiveTheme, addThemeToCarousel as addTheme, addThemeToCarousel, updateThemeDetails, highlightActiveCard, applyAndScrollToTheme, scrollToThemeCard, loadGoogleFont, applyThemeFromCarousel as applyTheme, applyThemeFromCarousel };

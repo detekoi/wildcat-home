@@ -19,6 +19,8 @@ vi.mock('../../theme-carousel.js', () => ({
     // declared even when a given test never exercises that path.
     addThemeToCarousel: vi.fn((theme) => theme),
     updateThemeDetails: vi.fn(),
+    // Called by theme-generator.js when the module loads.
+    onCarouselReady: vi.fn(),
     availableFonts: [],
     availableThemes: [],
     currentThemeIndex: 0
