@@ -5,7 +5,7 @@ description: "WildcatSage, WildcatTTS, and the Chat Overlay now work in AltStrea
 tags: [platform]
 ---
 
-A lot of streamers I know are moving to [AltStream](https://altstream.online/), following the announcement of new leadership at Twitch that can make the platform unsafe for LGBTQIA+ and BIPOC streamers and viewers. WildcatSage, WildcatTTS, and the Chat Overlay now work in AltStream channels. You do not need a Twitch account for any of them, but core functionality at AltStream is tied to verification with a Discord or Twitch account.
+A lot of streamers I know are moving to [AltStream](https://altstream.online/), following the announcement of new leadership at Twitch that can make the platform unsafe for LGBTQIA+ and BIPOC streamers and viewers. WildcatSage, WildcatTTS, and the Chat Overlay now work in AltStream channels. You do not need a Twitch account for any of them, but some features at AltStream are tied to verification with a Discord or Twitch account.
 
 An AltStream channel is its own channel with its own settings. If you stream on both platforms, you have two setups, and you can copy your Twitch one across (more on that below).
 
