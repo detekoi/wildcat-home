@@ -9,7 +9,8 @@ vi.mock('../theme-library-client.js', () => ({
     fetchThemes: vi.fn(async () => []),
     addTheme: vi.fn(async (t) => ({ ...t, id: 'cloud-id-123' })),
     deleteTheme: vi.fn(async () => true),
-    subscribe: vi.fn(() => () => {})
+    subscribe: vi.fn(() => () => {}),
+    setActiveTheme: vi.fn(async () => {})
 }));
 
 describe('ThemeCarousel Module (theme-carousel.js)', () => {
@@ -60,6 +61,18 @@ describe('ThemeCarousel Module (theme-carousel.js)', () => {
             const callback = vi.fn();
             themeCarousel.onCarouselReady(callback);
             expect(callback).toHaveBeenCalledTimes(1);
+        });
+
+        it('should push a recorded active theme to the library one time', async () => {
+            const client = await import('../theme-library-client.js');
+            client.setActiveTheme.mockClear();
+
+            themeCarousel.recordActiveTheme('generated-test-1');
+            themeCarousel.recordActiveTheme('generated-test-1');
+            await vi.waitFor(() => expect(client.setActiveTheme).toHaveBeenCalled());
+
+            expect(client.setActiveTheme).toHaveBeenCalledTimes(1);
+            expect(client.setActiveTheme.mock.calls[0][0]).toBe('generated-test-1');
         });
     });
 

@@ -855,12 +855,21 @@ import { cssImageValue } from './modules/config-guard.js';
         // the selection via their onSnapshot subscription.
         // Guarded by suppressSync to prevent feedback loops when applying a
         // remote change.
-        if (!suppressSync && theme.value !== lastPushedActiveTheme) {
-            lastPushedActiveTheme = theme.value;
-            getLibraryClient()
-                .then(client => client.setActiveTheme(theme.value, myClientId))
-                .catch(() => {}); // silent — sync is best-effort
-        }
+        if (!suppressSync) recordActiveTheme(theme.value);
+    }
+
+    /**
+     * Records a theme as the active theme in the cloud library. Other pages
+     * receive the selection, and this page does not apply an older selection
+     * on top of it. The push is fire-and-forget.
+     * @param {string} themeValue - The value of the theme.
+     */
+    function recordActiveTheme(themeValue) {
+        if (!themeValue || themeValue === lastPushedActiveTheme) return;
+        lastPushedActiveTheme = themeValue;
+        getLibraryClient()
+            .then(client => client.setActiveTheme(themeValue, myClientId))
+            .catch(() => {}); // silent — sync is best-effort
     }
 
     /**
@@ -992,4 +1001,4 @@ import { cssImageValue } from './modules/config-guard.js';
     }
 
 
-export { mount, addThemeToCarousel as addTheme, addThemeToCarousel, updateThemeDetails, highlightActiveCard, applyAndScrollToTheme, scrollToThemeCard, loadGoogleFont, applyThemeFromCarousel as applyTheme, applyThemeFromCarousel };
+export { mount, recordActiveTheme, addThemeToCarousel as addTheme, addThemeToCarousel, updateThemeDetails, highlightActiveCard, applyAndScrollToTheme, scrollToThemeCard, loadGoogleFont, applyThemeFromCarousel as applyTheme, applyThemeFromCarousel };

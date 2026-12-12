@@ -21,6 +21,7 @@ vi.mock('../../theme-carousel.js', () => ({
     updateThemeDetails: vi.fn(),
     // Called by theme-generator.js when the module loads.
     onCarouselReady: vi.fn(),
+    recordActiveTheme: vi.fn(),
     availableFonts: [],
     availableThemes: [],
     currentThemeIndex: 0
