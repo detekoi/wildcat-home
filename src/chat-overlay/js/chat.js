@@ -1,4 +1,4 @@
-import { mount, addTheme, getThemes, applyTheme, updateThemeDetails, highlightActiveCard, applyAndScrollToTheme, scrollToThemeCard, loadGoogleFont, availableFonts, availableThemes, currentThemeIndex } from './theme-carousel.js';
+import { mount, onCarouselReady, addTheme, getThemes, applyTheme, updateThemeDetails, highlightActiveCard, applyAndScrollToTheme, scrollToThemeCard, loadGoogleFont, availableFonts, availableThemes, currentThemeIndex } from './theme-carousel.js';
 // ES6 Module Imports
 import { UIHelpers } from './modules/ui-helpers.js';
 import { ScrollManager } from './modules/scroll-manager.js';
@@ -178,10 +178,11 @@ import { bindSettingsEvents } from "./modules/chat-event-bindings.js";
         });
 
         // --- GLOBAL BRIDGES ---
-        // theme-carousel.js and theme-generator.js are non-module scripts
-        // that call these via window.*
+        // theme-carousel.js and theme-generator.js have no reference to the
+        // managers that this function creates, so they call these via window.*
         window.applyTheme = (themeName) => themeManager.applyTheme(themeName);
         window.updateThemePreview = () => themeManager.updateThemePreview();
+        window.addSystemMessage = (message) => chatRenderer.addSystemMessage(message);
 
         // --- CHAT MODE SWITCHING ---
 
@@ -453,8 +454,9 @@ import { bindSettingsEvents } from "./modules/chat-event-bindings.js";
         }
 
         // Event listeners for theme changes
-        document.addEventListener('theme-changed', () => themeManager.updateThemePreview());
-        document.addEventListener('theme-carousel-ready', () => themeManager.updateThemePreview());
+        // The carousel ready event usually fires before this function runs,
+        // so onCarouselReady() is necessary here. A plain listener never ran.
+        onCarouselReady(() => themeManager.updateThemePreview());
         document.addEventListener('theme-generated-and-added', (event) => {
             if (!(event.detail && event.detail.themeValue)) {
                 console.warn("[Event Listener] Received theme-generated-and-added event without valid themeValue.");

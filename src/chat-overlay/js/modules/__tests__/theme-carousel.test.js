@@ -52,6 +52,15 @@ describe('ThemeCarousel Module (theme-carousel.js)', () => {
             document.dispatchEvent(new CustomEvent('theme-carousel-ready'));
             expect(listener).toHaveBeenCalled();
         });
+
+        it('should run an onCarouselReady callback that registers after the ready event', async () => {
+            // The module queues the ready event when it loads, so the event
+            // already fired at this point.
+            await Promise.resolve();
+            const callback = vi.fn();
+            themeCarousel.onCarouselReady(callback);
+            expect(callback).toHaveBeenCalledTimes(1);
+        });
     });
 
     describe('Mounting & Lifecycle', () => {

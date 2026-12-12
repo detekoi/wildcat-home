@@ -107,15 +107,14 @@ import { cssImageValue } from './modules/config-guard.js';
     // Fetch updated font list from proxy (independent of DOM/mounting).
     fetchAvailableFonts();
 
-    // Dispatch readiness after all ES module imports in the dependency chain
-    // have finished executing. queueMicrotask() defers until the current
-    // microtask checkpoint — i.e. after every module in the static import
-    // graph has run its top-level code and registered its listeners.
-    // In the pre-ESM IIFE world the event fired synchronously at the end of
-    // DOMContentLoaded init(); with ES modules that would fire before
-    // chat.js / theme-generator.js register their listeners (since static
-    // dependencies execute first).
+    // Readiness. chat.html loads theme-carousel.js, chat.js and
+    // theme-generator.js as three separate module scripts, and this module is
+    // the first one that runs. The event below therefore fires before the
+    // later scripts add their listeners. A module that needs the carousel
+    // must call onCarouselReady(), which also works after the event fired.
+    let carouselReady = false;
     const dispatchReady = () => {
+        carouselReady = true;
         document.dispatchEvent(new CustomEvent('theme-carousel-ready'));
         console.log('Dispatched theme-carousel-ready event');
     };
@@ -123,6 +122,19 @@ import { cssImageValue } from './modules/config-guard.js';
         document.addEventListener('DOMContentLoaded', dispatchReady);
     } else {
         queueMicrotask(dispatchReady);
+    }
+
+    /**
+     * Runs the callback when the carousel is ready. If the carousel is
+     * already ready, the callback runs immediately.
+     * @param {Function} callback
+     */
+    export function onCarouselReady(callback) {
+        if (carouselReady) {
+            callback();
+        } else {
+            document.addEventListener('theme-carousel-ready', () => callback(), { once: true });
+        }
     }
 
     /**

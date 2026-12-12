@@ -1,4 +1,4 @@
-import { addTheme, getThemes, availableThemes, currentThemeIndex, setCurrentThemeIndex, updateThemeDetails, scrollToThemeCard } from './theme-carousel.js';
+import { addTheme, getThemes, availableThemes, currentThemeIndex, setCurrentThemeIndex, updateThemeDetails, scrollToThemeCard, onCarouselReady } from './theme-carousel.js';
 import { getProxyBaseUrl } from './modules/scene-sync-manager.js';
 
 
@@ -24,8 +24,10 @@ import { getProxyBaseUrl } from './modules/scene-sync-manager.js';
 
     const PROXY_API_URL = `${getProxyBaseUrl()}/generate-theme`;
 
-    // --- Wait for theme carousel to be ready --- 
-    document.addEventListener('theme-carousel-ready', initializeGenerator);
+    // --- Wait for theme carousel to be ready ---
+    // The ready event usually fires before this module runs, so a plain
+    // event listener here never ran. onCarouselReady() handles both orders.
+    onCarouselReady(initializeGenerator);
 
     function initializeGenerator() {
         console.log("Theme Generator Initializing (after carousel ready)...");
