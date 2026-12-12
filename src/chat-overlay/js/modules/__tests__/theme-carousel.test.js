@@ -298,6 +298,97 @@ describe('ThemeCarousel Module (theme-carousel.js)', () => {
         });
     });
 
+    describe('Library updates during a theme push', () => {
+        // Mounts the carousel and returns the callback that the carousel
+        // gives to the library subscription.
+        async function mountAndGetSnapshotCallback(options) {
+            const client = await import('../theme-library-client.js');
+            client.subscribe.mockClear();
+            client.setActiveTheme.mockClear();
+            themeCarousel.mount(container, options);
+            await vi.waitFor(() => expect(client.subscribe).toHaveBeenCalled());
+            return { client, onSnapshot: client.subscribe.mock.calls[0][0] };
+        }
+
+        const currentValue = () => themeCarousel.getAvailableThemes()[themeCarousel.getCurrentThemeIndex()].value;
+
+        it('keeps a new theme in the carousel when an update arrives before the push completes', async () => {
+            const { client, onSnapshot } = await mountAndGetSnapshotCallback();
+            client.addTheme.mockReturnValueOnce(new Promise(() => {})); // The push stays in progress.
+
+            themeCarousel.addTheme({ name: 'Pending', value: 'generated-pending-1', bgColor: '#101014' });
+            onSnapshot([{ name: 'Older', value: 'generated-older-1', bgColor: '#202020' }], { activeTheme: null, activeThemeUpdatedBy: null });
+
+            expect(themeCarousel.getThemes().map(t => t.value)).toEqual(['generated-pending-1', 'generated-older-1']);
+            expect(currentValue()).toBe('generated-pending-1');
+        });
+
+        it('does not show a theme two times after the library stored it', async () => {
+            const { onSnapshot } = await mountAndGetSnapshotCallback();
+
+            themeCarousel.addTheme({ name: 'Stored', value: 'generated-stored-1', bgColor: '#101014' });
+            onSnapshot([{ name: 'Stored', value: 'generated-stored-1', bgColor: '#101014', id: 'cloud-1' }], { activeTheme: null, activeThemeUpdatedBy: null });
+
+            expect(themeCarousel.getThemes().map(t => t.value)).toEqual(['generated-stored-1']);
+        });
+
+        it('does not apply an older remote selection again when the update has a different cause', async () => {
+            const onApply = vi.fn();
+            const { onSnapshot } = await mountAndGetSnapshotCallback({ onApply });
+            const meta = { activeTheme: 'pink-theme', activeThemeUpdatedBy: 'a-different-page' };
+
+            onSnapshot([], meta);
+            expect(currentValue()).toBe('pink-theme');
+
+            themeCarousel.addTheme({ name: 'New', value: 'generated-new-1', bgColor: '#101014' });
+            expect(currentValue()).toBe('generated-new-1');
+            onApply.mockClear();
+
+            // The update for the new theme still holds the older selection.
+            onSnapshot([{ name: 'New', value: 'generated-new-1', bgColor: '#101014' }], meta);
+
+            expect(currentValue()).toBe('generated-new-1');
+            expect(onApply).not.toHaveBeenCalled();
+        });
+
+        it('applies a remote selection that changed', async () => {
+            const { onSnapshot } = await mountAndGetSnapshotCallback();
+
+            onSnapshot([], { activeTheme: 'pink-theme', activeThemeUpdatedBy: 'a-different-page' });
+            onSnapshot([], { activeTheme: 'light-theme', activeThemeUpdatedBy: 'a-different-page' });
+
+            expect(currentValue()).toBe('light-theme');
+        });
+
+        it('records the active theme after the push only if the caller asks for it', async () => {
+            const { client } = await mountAndGetSnapshotCallback();
+            const results = [];
+            document.addEventListener('theme-library-push-result', (e) => results.push(e.detail.theme.value));
+
+            themeCarousel.addTheme({ name: 'Creator', value: 'generated-creator-1', bgColor: '#101014' });
+            await vi.waitFor(() => expect(results).toContain('generated-creator-1'));
+            expect(client.setActiveTheme).not.toHaveBeenCalled();
+
+            themeCarousel.addTheme({ name: 'Panel', value: 'generated-panel-1', bgColor: '#101014' }, { recordActive: true });
+            await vi.waitFor(() => expect(results).toContain('generated-panel-1'));
+            await vi.waitFor(() => expect(client.setActiveTheme).toHaveBeenCalledTimes(1));
+            expect(client.setActiveTheme.mock.calls[0][0]).toBe('generated-panel-1');
+        });
+
+        it('does not record the active theme if the push fails', async () => {
+            const { client } = await mountAndGetSnapshotCallback();
+            client.addTheme.mockResolvedValueOnce(null);
+            const results = [];
+            document.addEventListener('theme-library-push-result', (e) => results.push(e.detail.theme.value));
+
+            themeCarousel.addTheme({ name: 'Failed', value: 'generated-failed-1', bgColor: '#101014' }, { recordActive: true });
+            await vi.waitFor(() => expect(results).toContain('generated-failed-1'));
+
+            expect(client.setActiveTheme).not.toHaveBeenCalled();
+            expect(themeCarousel.getThemes().map(t => t.value)).toContain('generated-failed-1');
+        });
+    });
+
     describe('Cloud push result reporting', () => {
         it('announces a successful push so an explicit save can confirm it persisted', async () => {
             themeCarousel.mount(container);

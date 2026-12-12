@@ -20,7 +20,6 @@ vi.mock('../../theme-carousel.js', () => ({
     setCurrentThemeIndex: vi.fn(),
     updateThemeDetails: vi.fn(),
     scrollToThemeCard: vi.fn(),
-    recordActiveTheme: vi.fn(),
     onCarouselReady: vi.fn((callback) => { carousel.readyCallback = callback; })
 }));
 
@@ -126,6 +125,20 @@ describe('Theme generator (theme-generator.js)', () => {
             expect(global.fetch).toHaveBeenCalledTimes(3);
         });
 
+        it('returns the earlier theme data if the final requests fail', async () => {
+            global.fetch
+                .mockResolvedValueOnce(retryResponse())
+                .mockRejectedValue(new Error('network down'));
+
+            const promise = generator.generateThemeApi({ prompt: 'cabin', generateImage: true });
+            await vi.runAllTimersAsync();
+            const result = await promise;
+
+            expect(global.fetch).toHaveBeenCalledTimes(4);
+            expect(result.themeData.theme_name).toBe('Cozy Cabin');
+            expect(result.compressedImage).toBeNull();
+        });
+
         it('stops if the proxy asks for a retry after the final attempt', async () => {
             global.fetch.mockResolvedValue(retryResponse(false));
 
@@ -139,13 +152,11 @@ describe('Theme generator (theme-generator.js)', () => {
     });
 
     describe('processAndAddTheme', () => {
-        it('records the new theme as the active theme before it adds the theme', () => {
+        it('does not record the active theme by default (scene creator path)', () => {
             const added = generator.processAndAddTheme(THEME_DATA, null);
 
             expect(added).not.toBeNull();
-            expect(carouselModule.recordActiveTheme).toHaveBeenCalledWith(added.value);
-            expect(carouselModule.recordActiveTheme.mock.invocationCallOrder[0])
-                .toBeLessThan(carouselModule.addTheme.mock.invocationCallOrder[0]);
+            expect(carouselModule.addTheme).toHaveBeenCalledWith(expect.any(Object), { recordActive: false });
         });
 
         it('uses the preset helpers when the proxy sends no CSS values', () => {
@@ -184,6 +195,7 @@ describe('Theme generator (theme-generator.js)', () => {
             await vi.runAllTimersAsync();
 
             expect(carouselModule.addTheme).toHaveBeenCalledTimes(1);
+            expect(carouselModule.addTheme).toHaveBeenCalledWith(expect.any(Object), { recordActive: true });
             expect(document.getElementById('generated-theme-name').textContent).toBe('Cozy Cabin');
             expect(button().disabled).toBe(false);
         });
