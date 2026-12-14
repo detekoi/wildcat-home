@@ -719,6 +719,21 @@ describe('ChatRenderer - AltStream support', () => {
         expect(remaining[0].dataset.platform).toBe('twitch');
     });
 
+    it('removes Twitch messages by message ID and by user ID, leaving other users and platforms', () => {
+        renderer.addChatMessage({ platform: 'twitch', id: 'tw-1', userId: 'u-spam', username: 'Spammer', message: 'spam one' });
+        renderer.addChatMessage({ platform: 'twitch', id: 'tw-2', userId: 'u-spam', username: 'Spammer', message: 'spam two' });
+        renderer.addChatMessage({ platform: 'twitch', id: 'tw-3', userId: 'u-ok', username: 'Viewer', message: 'hello' });
+        renderer.addChatMessage({ platform: 'altstream', id: 'as-1', userId: 'u-spam', username: 'Other', message: 'same id, other platform' });
+
+        renderer.removeMessageById('twitch', 'tw-3');
+        expect(document.querySelectorAll('#chat-messages .chat-message')).toHaveLength(3);
+
+        renderer.removeMessagesByUser('twitch', 'u-spam');
+        const remaining = document.querySelectorAll('#chat-messages .chat-message');
+        expect(remaining).toHaveLength(1);
+        expect(remaining[0].dataset.platform).toBe('altstream');
+    });
+
     it('renders AltStream stream event cards including follow and respects Super Chat / Membership toggles', () => {
         renderer.renderAltStreamEvent({
             platform: 'altstream',

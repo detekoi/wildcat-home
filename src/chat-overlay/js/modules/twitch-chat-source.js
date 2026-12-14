@@ -169,9 +169,12 @@ export class TwitchChatSource extends ChatSource {
             }
 
             const tags = this.parseIRCTags(message);
+            // Match the command exactly. A substring test would match chat text,
+            // so a message that contains "ROOMSTATE" or "PRIVMSG" would be misrouted.
+            const command = this.parseIRCCommand(message);
 
             // Handle ROOMSTATE for broadcaster_id and fetching channel badges
-            if (message.includes('ROOMSTATE')) {
+            if (command === 'ROOMSTATE') {
                 if (tags['room-id'] && tags['room-id'] !== this.currentBroadcasterId) {
                     this.currentBroadcasterId = tags['room-id'];
                     console.log(`Switched to room/broadcaster ID: ${this.currentBroadcasterId}`);
@@ -192,12 +195,60 @@ export class TwitchChatSource extends ChatSource {
                 return; // ROOMSTATE messages don't need further processing as chat messages
             }
 
-            if (message.includes('PRIVMSG')) { // Handle chat messages
+            if (command === 'PRIVMSG') { // Handle chat messages
                 this.handlePrivMsg(message, tags);
-            } else if (message.includes('USERNOTICE')) { // Handle sub/resub/gift/raid events
+            } else if (command === 'USERNOTICE') { // Handle sub/resub/gift/raid events
                 this.handleUserNotice(message, tags);
+            } else if (command === 'CLEARMSG') { // A moderator deleted one message
+                this.handleClearMsg(tags);
+            } else if (command === 'CLEARCHAT') { // A ban, a timeout, or a full chat clear
+                this.handleClearChat(tags);
             }
         });
+    }
+
+    /**
+     * Return the command of a raw IRC line (e.g. "PRIVMSG"), skipping the tags
+     * and the source prefix. Tag values never contain spaces (IRCv3 escapes them
+     * as \s), so the first space always ends the tag section.
+     */
+    parseIRCCommand(message) {
+        let rest = message;
+        if (rest.startsWith('@')) {
+            const space = rest.indexOf(' ');
+            if (space === -1) return '';
+            rest = rest.slice(space + 1);
+        }
+        if (rest.startsWith(':')) {
+            const space = rest.indexOf(' ');
+            if (space === -1) return '';
+            rest = rest.slice(space + 1);
+        }
+        return rest.split(' ', 1)[0];
+    }
+
+    /**
+     * CLEARMSG: a moderator deleted a single message.
+     * @see https://dev.twitch.tv/docs/chat/irc/#clearmsg
+     */
+    handleClearMsg(tags) {
+        const targetMsgId = tags['target-msg-id'];
+        if (targetMsgId) this.chatRenderer.removeMessageById?.('twitch', targetMsgId);
+    }
+
+    /**
+     * CLEARCHAT: with target-user-id, a user was banned or timed out, so remove
+     * that user's messages. Without it, a moderator cleared the whole chat, so
+     * remove every Twitch message and leave other platforms alone.
+     * @see https://dev.twitch.tv/docs/chat/irc/#clearchat
+     */
+    handleClearChat(tags) {
+        const targetUserId = tags['target-user-id'];
+        if (targetUserId) {
+            this.chatRenderer.removeMessagesByUser?.('twitch', targetUserId);
+        } else {
+            this.chatRenderer.clearPlatformMessages?.('twitch');
+        }
     }
 
     /**
@@ -306,6 +357,8 @@ export class TwitchChatSource extends ChatSource {
 
         this.chatRenderer.addChatMessage({
             platform: 'twitch',
+            id: tags.id || null,
+            userId: tags['user-id'] || null,
             username,
             message: messageContent,
             color: tags.color || null,

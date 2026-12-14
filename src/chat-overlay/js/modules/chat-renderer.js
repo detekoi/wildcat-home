@@ -190,17 +190,14 @@ export class ChatRenderer {
     }
 
     /**
-     * Remove a specific message by platform and message ID (used for moderation delete events).
-     * Compares dataset properties directly instead of building CSS selectors from untrusted IDs.
+     * Remove every rendered message (window list and popups) that matches a predicate.
+     * Matching reads dataset properties directly instead of building CSS selectors
+     * from untrusted IDs.
      */
-    removeMessageById(platform, messageId) {
-        if (!platform || messageId === undefined || messageId === null || String(messageId) === '') return;
-        const targetId = String(messageId);
+    _removeMessagesWhere(predicate) {
         if (this.chatMessages) {
             for (const el of Array.from(this.chatMessages.children)) {
-                if (el !== this.scrollManager?.bottomSentinel
-                    && el.dataset?.platform === platform
-                    && el.dataset?.messageId === targetId) {
+                if (el !== this.scrollManager?.bottomSentinel && predicate(el)) {
                     el.remove();
                 }
             }
@@ -209,35 +206,38 @@ export class ChatRenderer {
         const popupMessages = document.getElementById('popup-messages');
         if (popupMessages) {
             for (const el of Array.from(popupMessages.children)) {
-                if (el.dataset?.platform === platform && el.dataset?.messageId === targetId) {
-                    this.removePopup(el);
-                }
+                if (predicate(el)) this.removePopup(el);
             }
         }
     }
 
     /**
-     * Remove all messages belonging to a specific platform (e.g. AltStream clear event),
+     * Remove a specific message by platform and message ID (used for moderation delete events).
+     */
+    removeMessageById(platform, messageId) {
+        if (!platform || messageId === undefined || messageId === null || String(messageId) === '') return;
+        const targetId = String(messageId);
+        this._removeMessagesWhere(el =>
+            el.dataset?.platform === platform && el.dataset?.messageId === targetId);
+    }
+
+    /**
+     * Remove all messages from one user on one platform (used for bans and timeouts).
+     */
+    removeMessagesByUser(platform, userId) {
+        if (!platform || userId === undefined || userId === null || String(userId) === '') return;
+        const targetId = String(userId);
+        this._removeMessagesWhere(el =>
+            el.dataset?.platform === platform && el.dataset?.userId === targetId);
+    }
+
+    /**
+     * Remove all messages belonging to a specific platform (e.g. a moderator chat clear),
      * leaving messages from other platforms intact.
      */
     clearPlatformMessages(platform) {
         if (!platform) return;
-        if (this.chatMessages) {
-            for (const el of Array.from(this.chatMessages.children)) {
-                if (el !== this.scrollManager?.bottomSentinel && el.dataset?.platform === platform) {
-                    el.remove();
-                }
-            }
-            this.scrollManager?.ensureSentinelLast?.();
-        }
-        const popupMessages = document.getElementById('popup-messages');
-        if (popupMessages) {
-            for (const el of Array.from(popupMessages.children)) {
-                if (el.dataset?.platform === platform) {
-                    this.removePopup(el);
-                }
-            }
-        }
+        this._removeMessagesWhere(el => el.dataset?.platform === platform);
     }
 
     /**
@@ -318,6 +318,9 @@ export class ChatRenderer {
             messageElement.dataset.platform = platform;
             if (data.id !== undefined && data.id !== null && String(data.id) !== '') {
                 messageElement.dataset.messageId = String(data.id);
+            }
+            if (data.userId !== undefined && data.userId !== null && String(data.userId) !== '') {
+                messageElement.dataset.userId = String(data.userId);
             }
 
             if (this.config.chatMode === 'popup') {

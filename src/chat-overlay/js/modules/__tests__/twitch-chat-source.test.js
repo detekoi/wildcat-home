@@ -180,3 +180,61 @@ describe('TwitchChatSource - handleUserNotice', () => {
         expect(data.text).toBe('SomeUser watched 3 consecutive streams!');
     });
 });
+
+describe('TwitchChatSource - moderation events', () => {
+    let source;
+    let renderer;
+
+    beforeEach(() => {
+        renderer = {
+            addSystemMessage: vi.fn(), addChatMessage: vi.fn(), setCurrentBroadcasterId: vi.fn(),
+            removeMessageById: vi.fn(), removeMessagesByUser: vi.fn(), clearPlatformMessages: vi.fn()
+        };
+        source = new TwitchChatSource(
+            { updateConfig: vi.fn(), saveLastChannelOnly: vi.fn(), config: {} },
+            renderer,
+            { fetchChannelBadges: vi.fn() }
+        );
+    });
+
+    const feed = (line) => source.handleSocketMessage({ data: line });
+
+    it('passes the message ID and user ID with each chat message', () => {
+        feed('@display-name=Spammer;id=msg-abc;user-id=999 :spammer!spammer@spammer.tmi.twitch.tv PRIVMSG #chan :Best viewers');
+        const data = renderer.addChatMessage.mock.calls[0][0];
+        expect(data.id).toBe('msg-abc');
+        expect(data.userId).toBe('999');
+    });
+
+    it('removes a deleted message on CLEARMSG', () => {
+        feed('@login=spammer;room-id=1;target-msg-id=msg-abc;tmi-sent-ts=1 :tmi.twitch.tv CLEARMSG #chan :Best viewers');
+        expect(renderer.removeMessageById).toHaveBeenCalledWith('twitch', 'msg-abc');
+        expect(renderer.addChatMessage).not.toHaveBeenCalled();
+    });
+
+    it('removes a user\'s messages on a ban or timeout', () => {
+        feed('@room-id=1;target-user-id=999;tmi-sent-ts=1 :tmi.twitch.tv CLEARCHAT #chan :spammer');
+        feed('@ban-duration=600;room-id=1;target-user-id=888;tmi-sent-ts=1 :tmi.twitch.tv CLEARCHAT #chan :other');
+        expect(renderer.removeMessagesByUser).toHaveBeenNthCalledWith(1, 'twitch', '999');
+        expect(renderer.removeMessagesByUser).toHaveBeenNthCalledWith(2, 'twitch', '888');
+        expect(renderer.clearPlatformMessages).not.toHaveBeenCalled();
+    });
+
+    it('clears all Twitch messages on a full chat clear', () => {
+        feed('@room-id=1;tmi-sent-ts=1 :tmi.twitch.tv CLEARCHAT #chan');
+        expect(renderer.clearPlatformMessages).toHaveBeenCalledWith('twitch');
+        expect(renderer.removeMessagesByUser).not.toHaveBeenCalled();
+    });
+
+    it('renders chat text that contains a command name as a chat message', () => {
+        feed('@display-name=u;id=m1;user-id=1 :u!u@u.tmi.twitch.tv PRIVMSG #chan :what is ROOMSTATE or CLEARCHAT');
+        expect(renderer.addChatMessage).toHaveBeenCalledOnce();
+        expect(renderer.clearPlatformMessages).not.toHaveBeenCalled();
+    });
+
+    it('does not render a deleted message whose text contains PRIVMSG', () => {
+        feed('@login=u;target-msg-id=m1 :tmi.twitch.tv CLEARMSG #chan :fake PRIVMSG #chan :x');
+        expect(renderer.addChatMessage).not.toHaveBeenCalled();
+        expect(renderer.removeMessageById).toHaveBeenCalledWith('twitch', 'm1');
+    });
+});

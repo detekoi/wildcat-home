@@ -87,6 +87,10 @@ export class EventRenderer {
             ? 'popup-message twitch-event-message'
             : 'chat-message twitch-event-message';
         if (isPopup) itemContainer.classList.add(this.config.popup?.direction || 'from-bottom');
+        // Tag the card so moderation events (CLEARMSG, CLEARCHAT) can remove it
+        itemContainer.dataset.platform = 'twitch';
+        if (data.tags?.id) itemContainer.dataset.messageId = String(data.tags.id);
+        if (data.tags?.['user-id']) itemContainer.dataset.userId = String(data.tags['user-id']);
 
         const eventEl = document.createElement('div');
         eventEl.className = `twitch-event twitch-event--${data.eventType}`;
