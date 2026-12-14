@@ -291,17 +291,48 @@ export class TwitchChatSource extends ChatSource {
     /**
      * Parse emote tag string into a structured object
      * Shared by handlePrivMsg and handleUserNotice
+     *
+     * Twitch gives emote positions in Unicode code points, but the renderer
+     * slices strings by UTF-16 code units. An emoji such as 😂 is one code point
+     * and two code units, so each one before an emote would shift it. When the
+     * message text is given, the positions are converted to code units here.
      * @param {string} emotesTag - Raw emotes tag value (e.g. "25:0-4,12-16/30:6-9")
+     * @param {string|null} message - The text that the positions refer to
      * @returns {Object|null} - Parsed emotes object or null
      */
-    parseEmoteTags(emotesTag) {
+    parseEmoteTags(emotesTag, message = null) {
         if (!emotesTag) return null;
         try {
+            // cpToUtf16[i] is the code-unit index of code point i; the last entry is the full length
+            let cpToUtf16 = null;
+            if (typeof message === 'string') {
+                cpToUtf16 = [];
+                let utf16Idx = 0;
+                for (const ch of message) {
+                    cpToUtf16.push(utf16Idx);
+                    utf16Idx += ch.length;
+                }
+                cpToUtf16.push(utf16Idx);
+            }
+
             const emotes = {};
             emotesTag.split('/').forEach(group => {
                 if (!group?.includes(':')) return;
                 const [emoteId, positions] = group.split(':');
-                if (emoteId && positions) emotes[emoteId] = positions.split(',').filter(pos => pos?.includes('-'));
+                if (!emoteId || !positions) return;
+                const ranges = [];
+                for (const pos of positions.split(',')) {
+                    if (!pos?.includes('-')) continue;
+                    if (!cpToUtf16) {
+                        ranges.push(pos);
+                        continue;
+                    }
+                    const [start, end] = pos.split('-').map(n => parseInt(n, 10));
+                    if (!isNaN(start) && !isNaN(end) && start >= 0 && start <= end && end + 1 < cpToUtf16.length) {
+                        ranges.push(`${cpToUtf16[start]}-${cpToUtf16[end + 1] - 1}`);
+                    }
+                }
+                if (ranges.length > 0) emotes[emoteId] = ranges;
             });
             return emotes;
         } catch (err) {
@@ -319,9 +350,6 @@ export class TwitchChatSource extends ChatSource {
 
         // Extract message content
         let messageContent = this.extractTrailingParam(message, 'PRIVMSG');
-
-        // Parse emotes from tags
-        const emotes = this.parseEmoteTags(tags.emotes);
 
         // If broadcasterId hasn't been set yet (e.g. from ROOMSTATE), try to get it from PRIVMSG tags
         if (!this.currentBroadcasterId && tags['room-id']) {
@@ -354,6 +382,10 @@ export class TwitchChatSource extends ChatSource {
             isAction = true;
             messageContent = messageContent.slice(7);
         }
+
+        // Parse emotes after the ACTION wrapper is gone: Twitch counts /me
+        // emote positions from the start of the action text.
+        const emotes = this.parseEmoteTags(tags.emotes, messageContent);
 
         this.chatRenderer.addChatMessage({
             platform: 'twitch',
@@ -394,8 +426,9 @@ export class TwitchChatSource extends ChatSource {
         // Extract optional user message (e.g. resub share text)
         const userMessage = this.extractTrailingParam(message, 'USERNOTICE');
 
-        // Parse emotes — always parse when present (needed for both userMessage and systemMsg fallback)
-        const emotes = this.parseEmoteTags(tags.emotes);
+        // Parse emotes against the text that gets rendered: the user message, or the
+        // system-msg fallback that announcements use when the user message is empty
+        const emotes = this.parseEmoteTags(tags.emotes, userMessage || systemMsg);
 
         // Sub plan display name
         const subPlanMap = { 'Prime': 'Prime', '1000': 'Tier 1', '2000': 'Tier 2', '3000': 'Tier 3' };

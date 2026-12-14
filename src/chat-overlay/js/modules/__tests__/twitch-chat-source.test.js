@@ -238,3 +238,67 @@ describe('TwitchChatSource - moderation events', () => {
         expect(renderer.removeMessageById).toHaveBeenCalledWith('twitch', 'm1');
     });
 });
+
+describe('TwitchChatSource - emote positions', () => {
+    let source;
+    let renderer;
+
+    beforeEach(() => {
+        renderer = { addSystemMessage: vi.fn(), addChatMessage: vi.fn(), setCurrentBroadcasterId: vi.fn(), renderTwitchEvent: vi.fn() };
+        source = new TwitchChatSource(
+            { updateConfig: vi.fn(), saveLastChannelOnly: vi.fn(), config: {} },
+            renderer,
+            { fetchChannelBadges: vi.fn() }
+        );
+    });
+
+    // Slice the way ChatRenderer.buildMessageContentDOM does (inclusive end, UTF-16 units)
+    const emoteText = (message, range) => {
+        const [start, end] = range.split('-').map(Number);
+        return message.slice(start, end + 1);
+    };
+
+    it('keeps positions unchanged when the text has no emoji', () => {
+        expect(source.parseEmoteTags('25:0-4,12-16/30:6-9', 'Kappa hello Kappa'))
+            .toEqual({ '25': ['0-4', '12-16'], '30': ['6-9'] });
+    });
+
+    it('converts code-point positions after one emoji', () => {
+        const text = '😂 Kappa';
+        const emotes = source.parseEmoteTags('25:2-6', text);
+        expect(emotes).toEqual({ '25': ['3-7'] });
+        expect(emoteText(text, emotes['25'][0])).toBe('Kappa');
+    });
+
+    it('converts positions after several emoji without splitting a surrogate pair', () => {
+        const text = '😂😂 Kappa 🔥 Kappa';
+        const emotes = source.parseEmoteTags('25:3-7,11-15', text);
+        expect(emotes['25'].map(r => emoteText(text, r))).toEqual(['Kappa', 'Kappa']);
+        const [start] = emotes['25'][0].split('-').map(Number);
+        expect(text.slice(0, start)).toBe('😂😂 ');
+    });
+
+    it('drops a range that ends past the text', () => {
+        expect(source.parseEmoteTags('25:0-4,10-14', 'Kappa')).toEqual({ '25': ['0-4'] });
+        expect(source.parseEmoteTags('25:10-14', 'Kappa')).toEqual({});
+    });
+
+    it('converts PRIVMSG emotes against the text after an emoji', () => {
+        source.handleSocketMessage({ data: '@display-name=u;emotes=25:2-6 :u!u@u.tmi.twitch.tv PRIVMSG #chan :😂 Kappa' });
+        const data = renderer.addChatMessage.mock.calls[0][0];
+        expect(emoteText(data.message, data.emotes['25'][0])).toBe('Kappa');
+    });
+
+    it('converts /me emotes against the action text', () => {
+        source.handleSocketMessage({ data: '@display-name=u;emotes=25:2-6 :u!u@u.tmi.twitch.tv PRIVMSG #chan :\x01ACTION 🔥 Kappa\x01' });
+        const data = renderer.addChatMessage.mock.calls[0][0];
+        expect(data.isAction).toBe(true);
+        expect(emoteText(data.message, data.emotes['25'][0])).toBe('Kappa');
+    });
+
+    it('converts USERNOTICE emotes against the user message', () => {
+        source.handleSocketMessage({ data: '@display-name=u;msg-id=resub;msg-param-cumulative-months=3;emotes=25:2-6 :tmi.twitch.tv USERNOTICE #chan :😂 Kappa' });
+        const data = renderer.renderTwitchEvent.mock.calls[0][0];
+        expect(emoteText(data.userMessage, data.emotes['25'][0])).toBe('Kappa');
+    });
+});
