@@ -204,7 +204,14 @@ export class YouTubeChatSource extends ChatSource {
                         this.seenIds = new Set(arr);
                     }
                 }
-                this.chatRenderer.addChatMessage({ ...data, platform: 'youtube' });
+                // channelId is the author's YouTube channel; delete_by_author matches on it
+                this.chatRenderer.addChatMessage({ ...data, platform: 'youtube', userId: data.channelId || null });
+            } else if (data.type === 'delete') {
+                // A moderator deleted one message
+                if (data.targetId) this.chatRenderer.removeMessageById?.('youtube', String(data.targetId));
+            } else if (data.type === 'delete_by_author') {
+                // A ban or a timeout: remove every message from that channel
+                if (data.channelId) this.chatRenderer.removeMessagesByUser?.('youtube', String(data.channelId));
             }
         } catch (err) {
             console.error('Failed to parse YouTube message:', err);

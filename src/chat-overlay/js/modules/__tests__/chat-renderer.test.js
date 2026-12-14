@@ -734,6 +734,22 @@ describe('ChatRenderer - AltStream support', () => {
         expect(remaining[0].dataset.platform).toBe('altstream');
     });
 
+    it('removes YouTube chat messages, Super Chats, and membership cards from a banned author', () => {
+        renderer.addChatMessage({ platform: 'youtube', id: 'yt-1', userId: 'UC-spam', username: 'Spammer', message: 'spam' });
+        renderer.addChatMessage({ platform: 'youtube', id: 'yt-2', userId: 'UC-spam', username: 'Spammer', message: 'paid spam', eventType: 'superchat', amount: '$1.00' });
+        renderer.addChatMessage({ platform: 'youtube', id: 'yt-3', userId: 'UC-spam', username: 'Spammer', message: 'Welcome to the channel!', eventType: 'new-member' });
+        renderer.addChatMessage({ platform: 'youtube', id: 'yt-4', userId: 'UC-ok', username: 'Viewer', message: 'hello' });
+        renderer.addChatMessage({ platform: 'twitch', id: 'tw-1', userId: 'UC-spam', username: 'Other', message: 'same id, other platform' });
+        expect(document.querySelectorAll('#chat-messages .chat-message')).toHaveLength(5);
+
+        renderer.removeMessagesByUser('youtube', 'UC-spam');
+        const remaining = [...document.querySelectorAll('#chat-messages .chat-message')];
+        expect(remaining.map(el => el.dataset.messageId)).toEqual(['yt-4', 'tw-1']);
+
+        renderer.removeMessageById('youtube', 'yt-4');
+        expect(document.querySelectorAll('#chat-messages .chat-message')).toHaveLength(1);
+    });
+
     it('renders AltStream stream event cards including follow and respects Super Chat / Membership toggles', () => {
         renderer.renderAltStreamEvent({
             platform: 'altstream',

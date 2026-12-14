@@ -256,3 +256,43 @@ describe('YouTubeChatSource - Liveness watchdog', () => {
         expect(source.isActive()).toBe(false);
     });
 });
+
+describe('YouTubeChatSource - moderation events', () => {
+    let source;
+    let renderer;
+
+    beforeEach(() => {
+        renderer = {
+            addSystemMessage: vi.fn(), addChatMessage: vi.fn(),
+            removeMessageById: vi.fn(), removeMessagesByUser: vi.fn()
+        };
+        source = new YouTubeChatSource({ updateConfig: vi.fn(), saveLastYouTubeTargetOnly: vi.fn() }, renderer);
+        source.ws = { close: vi.fn(), send: vi.fn() };
+    });
+
+    const feed = (obj) => source.handleMessage({ data: JSON.stringify(obj) });
+
+    it('passes the author channel ID as the user ID', () => {
+        feed({ type: 'message', id: 'yt-1', channelId: 'UC-spam', username: 'Spammer', message: 'hi' });
+        expect(renderer.addChatMessage.mock.calls[0][0]).toMatchObject({ id: 'yt-1', userId: 'UC-spam', platform: 'youtube' });
+    });
+
+    it('removes one message on a delete event', () => {
+        feed({ type: 'delete', platform: 'youtube', targetId: 'yt-1' });
+        expect(renderer.removeMessageById).toHaveBeenCalledWith('youtube', 'yt-1');
+        expect(renderer.removeMessagesByUser).not.toHaveBeenCalled();
+    });
+
+    it('removes all messages from an author on a delete_by_author event', () => {
+        feed({ type: 'delete_by_author', platform: 'youtube', channelId: 'UC-spam' });
+        expect(renderer.removeMessagesByUser).toHaveBeenCalledWith('youtube', 'UC-spam');
+        expect(renderer.removeMessageById).not.toHaveBeenCalled();
+    });
+
+    it('ignores removal events that have no target', () => {
+        feed({ type: 'delete', platform: 'youtube' });
+        feed({ type: 'delete_by_author', platform: 'youtube' });
+        expect(renderer.removeMessageById).not.toHaveBeenCalled();
+        expect(renderer.removeMessagesByUser).not.toHaveBeenCalled();
+    });
+});

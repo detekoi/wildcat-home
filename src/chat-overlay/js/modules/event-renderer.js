@@ -13,12 +13,24 @@ export class EventRenderer {
         return this.chatRenderer.config;
     }
 
+    /**
+     * Tag an event card with its platform, message ID, and author ID, so that
+     * moderation events can remove it the same way as a chat message.
+     */
+    _tagModerationTarget(el, data) {
+        if (!data?.platform) return;
+        el.dataset.platform = data.platform;
+        if (data.id !== undefined && data.id !== null && String(data.id) !== '') el.dataset.messageId = String(data.id);
+        if (data.userId !== undefined && data.userId !== null && String(data.userId) !== '') el.dataset.userId = String(data.userId);
+    }
+
     renderSuperChat(data, targetContainer, currentScrollArea) {
         const { container, isPopup } = this.chatRenderer._resolveTargetContainer();
         if (!container) return;
 
         const itemContainer = document.createElement('div');
         itemContainer.className = isPopup ? 'popup-message superchat-message' : 'chat-message superchat-message';
+        this._tagModerationTarget(itemContainer, data);
         if (isPopup) itemContainer.classList.add(this.config.popup?.direction || 'from-bottom');
 
         const superChatEl = document.createElement('div');
@@ -60,6 +72,7 @@ export class EventRenderer {
 
         const itemContainer = document.createElement('div');
         itemContainer.className = isPopup ? 'popup-message membership-message system-message' : 'chat-message membership-message system-message';
+        this._tagModerationTarget(itemContainer, data);
         if (isPopup) itemContainer.classList.add(this.config.popup?.direction || 'from-bottom');
 
         const memEl = document.createElement('div');
