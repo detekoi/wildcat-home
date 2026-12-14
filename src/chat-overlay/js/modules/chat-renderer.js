@@ -280,7 +280,7 @@ export class ChatRenderer {
             const stickerUrl = data.sticker ? safeAltStreamUrl(data.sticker.url) : null;
             const hasSticker = stickerUrl !== null;
             const messageText = typeof data.message === 'string' ? data.message : '';
-            if (!data.username || (!messageText && !hasSticker)) return;
+            if (!data.username) return;
 
             let targetContainer;
             let currentScrollArea;
@@ -303,12 +303,24 @@ export class ChatRenderer {
                     this.renderSuperChat(data, targetContainer, currentScrollArea);
                 }
                 return;
-            } else if (eventType === 'new-member' || eventType === 'member-milestone' || eventType === 'gift-purchase' || eventType === 'gift-received') {
+            } else if (
+                // yt-chat-proxy sends 'membership' for every liveChatMembershipItemRenderer
+                eventType === 'membership' ||
+                eventType === 'new-member' ||
+                eventType === 'member-milestone' ||
+                eventType === 'gift-purchase' ||
+                eventType === 'gift-received'
+            ) {
                 if (this.config.showMembershipEvents !== false) {
                     this.renderMembershipEvent(data, targetContainer, currentScrollArea);
                 }
                 return;
             }
+
+            // Only a plain chat message needs text. Super Stickers, Super Chats
+            // without a comment, and new-member notices have none, and the
+            // branches above already rendered them.
+            if (!messageText && !hasSticker) return;
 
             if (this.config.hideCommands && messageText.trimStart().startsWith('!')) return;
 

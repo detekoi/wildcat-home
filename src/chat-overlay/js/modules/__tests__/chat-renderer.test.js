@@ -737,7 +737,7 @@ describe('ChatRenderer - AltStream support', () => {
     it('removes YouTube chat messages, Super Chats, and membership cards from a banned author', () => {
         renderer.addChatMessage({ platform: 'youtube', id: 'yt-1', userId: 'UC-spam', username: 'Spammer', message: 'spam' });
         renderer.addChatMessage({ platform: 'youtube', id: 'yt-2', userId: 'UC-spam', username: 'Spammer', message: 'paid spam', eventType: 'superchat', amount: '$1.00' });
-        renderer.addChatMessage({ platform: 'youtube', id: 'yt-3', userId: 'UC-spam', username: 'Spammer', message: 'Welcome to the channel!', eventType: 'new-member' });
+        renderer.addChatMessage({ platform: 'youtube', id: 'yt-3', userId: 'UC-spam', username: 'Spammer', message: '', subtext: 'Welcome to Members!', eventType: 'membership' });
         renderer.addChatMessage({ platform: 'youtube', id: 'yt-4', userId: 'UC-ok', username: 'Viewer', message: 'hello' });
         renderer.addChatMessage({ platform: 'twitch', id: 'tw-1', userId: 'UC-spam', username: 'Other', message: 'same id, other platform' });
         expect(document.querySelectorAll('#chat-messages .chat-message')).toHaveLength(5);
@@ -747,6 +747,30 @@ describe('ChatRenderer - AltStream support', () => {
         expect(remaining.map(el => el.dataset.messageId)).toEqual(['yt-4', 'tw-1']);
 
         renderer.removeMessageById('youtube', 'yt-4');
+        expect(document.querySelectorAll('#chat-messages .chat-message')).toHaveLength(1);
+    });
+
+    it('renders YouTube events that have no message text', () => {
+        renderer.addChatMessage({ platform: 'youtube', id: 'st-1', username: 'Fan', message: '', eventType: 'supersticker', amount: '$2.00' });
+        renderer.addChatMessage({ platform: 'youtube', id: 'sc-1', username: 'Fan', message: '', eventType: 'superchat', amount: '$5.00' });
+        renderer.addChatMessage({ platform: 'youtube', id: 'mb-1', username: 'Fan', message: '', subtext: 'Welcome to Members!', eventType: 'membership' });
+        expect(document.querySelectorAll('#chat-messages .superchat-message')).toHaveLength(2);
+        const membership = document.querySelectorAll('#chat-messages .membership-message');
+        expect(membership).toHaveLength(1);
+        expect(membership[0].querySelector('.membership-body')).toBeNull();
+
+        // A plain chat message still needs text
+        renderer.addChatMessage({ platform: 'youtube', id: 'c-1', username: 'Fan', message: '' });
+        expect(document.querySelectorAll('#chat-messages .chat-message')).toHaveLength(3);
+    });
+
+    it('shows the member message on a YouTube milestone card and honors the membership toggle', () => {
+        renderer.addChatMessage({ platform: 'youtube', id: 'mb-2', username: 'Fan', message: 'six months already', subtext: 'Member for 6 months', eventType: 'membership' });
+        const card = document.querySelector('#chat-messages .membership-message');
+        expect(card.querySelector('.membership-body').textContent).toBe('six months already');
+
+        renderer.config.showMembershipEvents = false;
+        renderer.addChatMessage({ platform: 'youtube', id: 'mb-3', username: 'Fan', message: 'hidden', eventType: 'membership' });
         expect(document.querySelectorAll('#chat-messages .chat-message')).toHaveLength(1);
     });
 

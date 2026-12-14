@@ -83,6 +83,15 @@ export class EventRenderer {
         textEl.textContent = `⭐ ${data.username} changed memberships: ${data.subtext || "Join"}`;
         memEl.appendChild(textEl);
 
+        // A milestone can carry the member's own message
+        const contentNodes = this.chatRenderer.buildMessageContentDOM(data.message || "", data.emotes, false, 'youtube');
+        if (contentNodes.childNodes.length > 0) {
+            const bodyEl = document.createElement('div');
+            bodyEl.className = 'membership-body chat-text';
+            bodyEl.appendChild(contentNodes);
+            memEl.appendChild(bodyEl);
+        }
+
         itemContainer.appendChild(memEl);
         this.chatRenderer._finalizeAppend(itemContainer, container, isPopup);
     }
