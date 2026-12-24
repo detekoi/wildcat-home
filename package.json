@@ -23,7 +23,7 @@
   },
   "homepage": "https://github.com/detekoi/wildcat-home#readme",
   "devDependencies": {
-    "@11ty/eleventy": "^3.1.2",
+    "@11ty/eleventy": "^3.2.0",
     "jsdom": "^29.0.2",
     "markdown-it": "^15.0.3",
     "vitest": "^4.1.12"
